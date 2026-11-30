@@ -1,104 +1,213 @@
 import { GameObjects, Scene } from "phaser";
 import { EventBus } from "../EventBus";
-import { fetchPresence } from "../../services/attendanceService";
-import type { PresenceEntry, Status } from "../../types";
-import { getRoom } from "../roomState";
+import { getRoom, isEditMode } from "../roomState";
+import {
+    fetchPresence,
+    fetchSeats,
+    updateSeatPosition,
+} from "../../services/attendanceService";
+import type { PresenceEntry, SeatRow, Status } from "../../types";
 
 const STATUS_COLOR: Record<Status, number> = {
-  at_desk: 0x22c55e,
-  meeting: 0xf59e0b,
-  break: 0x3b82f6,
-  focus: 0xa855f7,
-  wfh: 0x9ca3af,
+    at_desk: 0x22c55e,
+    meeting: 0xf59e0b,
+    break: 0x3b82f6,
+    focus: 0xa855f7,
+    wfh: 0x9ca3af,
 };
 
+const GRID = 8;
+const clamp = (v: number, min: number, max: number) =>
+    Math.min(Math.max(v, min), max);
+const snap = (v: number) => Math.round(v / GRID) * GRID;
+
+type PointerLike = { worldX: number; worldY: number };
+
+interface DragState {
+    seat: SeatRow;
+    box: GameObjects.Container;
+    dx: number;
+    dy: number;
+    moved: boolean;
+    active: boolean;
+}
+
 export class Game extends Scene {
-  private avatars = new Map<string, GameObjects.Container>();
-  private alive = true;
-  private titleText?: GameObjects.Text;
-  private reqId = 0;
+    private seatBoxes: GameObjects.Container[] = [];
+    private titleText?: GameObjects.Text;
+    private hintText?: GameObjects.Text;
+    private alive = true;
+    private reqId = 0;
+    private dragging: DragState | null = null;
 
-  constructor() {
-    super("Game");
-  }
-
-  create() {
-    this.alive = true;
-    this.drawRoom();
-    this.refresh();
-
-    EventBus.on("presence:refresh", this.refresh);
-    const cleanup = () => {
-      this.alive = false;
-      EventBus.off("presence:refresh", this.refresh);
-    };
-    this.events.once("shutdown", cleanup);
-    this.events.once("destroy", cleanup);
-
-    EventBus.emit("current-scene-ready", this);
-  }
-
-  private refresh = async () => {
-    const room = getRoom();
-    if (!room) return;
-    const id = ++this.reqId;
-    try {
-      const list = await fetchPresence(room.id);
-      if (!this.alive || id !== this.reqId) return;
-      this.titleText?.setText(room.name);
-      this.avatars.forEach((c) => c.destroy());
-      this.avatars.clear();
-      list.forEach((p) => this.spawnAvatar(p));
-      EventBus.emit("presence:updated", list);
-    } catch (err) {
-      console.error("Gagal ambil data presence:", err);
+    constructor() {
+        super("Game");
     }
-  };
 
-  private drawRoom() {
-    const { width, height } = this.scale;
-    this.add.rectangle(width / 2, height / 2, width, height, 0x2f3349);
-    this.add.rectangle(width / 2, 40, width, 80, 0x1f2233);
-    this.titleText = this.add.text(24, 28, "", {
-      fontFamily: "monospace",
-      fontSize: "24px",
-      color: "#ffffff",
-    });
-  }
+    create() {
+        this.alive = true;
+        this.dragging = null;
+        this.seatBoxes = [];
+        this.drawRoom();
 
-  private spawnAvatar(p: PresenceEntry) {
-    const c = this.add.container(p.x, p.y);
-    const style = {
-      fontFamily: "monospace",
-      fontSize: "16px",
-      color: "#ffffff",
+        this.input.on("pointermove", this.onPointerMove);
+        this.input.on("pointerup", this.onPointerUp);
+        this.input.on("pointerupoutside", this.onPointerUp);
+
+        EventBus.on("presence:refresh", this.refresh);
+        const cleanup = () => {
+            this.alive = false;
+            EventBus.off("presence:refresh", this.refresh);
+        };
+        this.events.once("shutdown", cleanup);
+        this.events.once("destroy", cleanup);
+
+        this.refresh();
+        EventBus.emit("current-scene-ready", this);
+    }
+
+    private refresh = async () => {
+        const room = getRoom();
+        if (!room) return;
+        if (this.dragging) return; // jangan gambar ulang saat sedang menyeret/menyimpan
+        const id = ++this.reqId;
+        try {
+            const [seats, list] = await Promise.all([
+                fetchSeats(room.id),
+                fetchPresence(room.id),
+            ]);
+            if (!this.alive || id !== this.reqId || this.dragging) return;
+            this.titleText?.setText(room.name);
+            this.hintText?.setText(
+                isEditMode() ? "MODE EDIT: seret meja untuk memindahkan" : "",
+            );
+            this.redraw(seats, list);
+            EventBus.emit("presence:updated", list);
+        } catch (err) {
+            console.error("Gagal ambil data ruangan:", err);
+        }
     };
 
-    const desk = this.add
-      .rectangle(0, 50, 150, 56, 0x8b5e3c)
-      .setStrokeStyle(2, 0x5b3a22);
-    const seat = this.add.text(0, 50, p.seatLabel, style).setOrigin(0.5);
-    const body = this.add.rectangle(0, 0, 36, 44, p.color);
-    const head = this.add.circle(0, -34, 14, 0xffd7b0);
-    const dot = this.add
-      .circle(22, -52, 6, STATUS_COLOR[p.status])
-      .setStrokeStyle(2, 0x000000);
-    const name = this.add.text(0, -72, p.name, style).setOrigin(0.5);
+    private drawRoom() {
+        const { width, height } = this.scale;
+        this.add.rectangle(width / 2, height / 2, width, height, 0x2f3349);
+        this.add.rectangle(width / 2, 40, width, 80, 0x1f2233);
+        this.titleText = this.add.text(24, 28, "", {
+            fontFamily: "monospace",
+            fontSize: "24px",
+            color: "#ffffff",
+        });
+        this.hintText = this.add
+            .text(width - 24, 32, "", {
+                fontFamily: "monospace",
+                fontSize: "16px",
+                color: "#facc15",
+            })
+            .setOrigin(1, 0);
+    }
 
-    // area sentuh transparan yang lebih besar
-    const hit = this.add.rectangle(0, 5, 100, 130, 0xffffff, 0.001);
-    c.add([desk, seat, body, head, dot, name, hit]);
+    private redraw(seats: SeatRow[], presence: PresenceEntry[]) {
+        this.seatBoxes.forEach((b) => b.destroy());
+        this.seatBoxes = [];
+        // label kursi unik di dalam satu ruangan, jadi aman dipakai sebagai kunci
+        const byLabel = new Map(presence.map((p) => [p.seatLabel, p]));
+        seats.forEach((s) => this.drawSeat(s, byLabel.get(s.label)));
+    }
 
-    hit.setInteractive({ useHandCursor: true });
-    hit.on("pointerover", () => body.setScale(1.1));
-    hit.on("pointerout", () => body.setScale(1));
-    hit.on("pointerdown", () => EventBus.emit("avatar:clicked", p));
+    private drawSeat(seat: SeatRow, p?: PresenceEntry) {
+        const editing = isEditMode();
+        const style = {
+            fontFamily: "monospace",
+            fontSize: "16px",
+            color: "#ffffff",
+        };
+        const box = this.add.container(seat.x, seat.y);
 
-    body.setInteractive({ useHandCursor: true });
-    body.on("pointerover", () => body.setScale(1.1));
-    body.on("pointerout", () => body.setScale(1));
-    body.on("pointerdown", () => EventBus.emit("avatar:clicked", p));
+        const desk = this.add
+            .rectangle(0, 50, 150, 56, 0x8b5e3c)
+            .setStrokeStyle(2, editing ? 0xfacc15 : 0x5b3a22);
+        const label = this.add.text(0, 50, seat.label, style).setOrigin(0.5);
+        box.add([desk, label]);
 
-    this.avatars.set(p.userId, c);
-  }
+        let body: GameObjects.Rectangle | undefined;
+        if (p) {
+            body = this.add.rectangle(0, 0, 36, 44, p.color);
+            const head = this.add.circle(0, -34, 14, 0xffd7b0);
+            const dot = this.add
+                .circle(22, -52, 6, STATUS_COLOR[p.status])
+                .setStrokeStyle(2, 0x000000);
+            const name = this.add.text(0, -72, p.name, style).setOrigin(0.5);
+            box.add([body, head, dot, name]);
+        }
+
+        // area sentuh transparan yang lebih besar
+        const hit = this.add.rectangle(0, 3, 160, 170, 0xffffff, 0.001);
+        box.add(hit);
+        hit.setInteractive({ useHandCursor: editing || !!p });
+        hit.on("pointerover", () => {
+            if (!isEditMode()) body?.setScale(1.1);
+        });
+        hit.on("pointerout", () => body?.setScale(1));
+        hit.on("pointerdown", (pointer: PointerLike) => {
+            if (isEditMode()) {
+                if (this.dragging) return;
+                this.dragging = {
+                    seat,
+                    box,
+                    moved: false,
+                    active: true,
+                    dx: box.x - pointer.worldX,
+                    dy: box.y - pointer.worldY,
+                };
+            } else if (p) {
+                EventBus.emit("avatar:clicked", p);
+            }
+        });
+
+        this.seatBoxes.push(box);
+    }
+
+    private onPointerMove = (pointer: PointerLike) => {
+        const d = this.dragging;
+        if (!d || !d.active) return;
+        const { width, height } = this.scale;
+        const x = snap(clamp(pointer.worldX + d.dx, 80, width - 80));
+        const y = snap(clamp(pointer.worldY + d.dy, 144, height - 80));
+        if (x !== d.box.x || y !== d.box.y) {
+            d.box.setPosition(x, y);
+            d.moved = true;
+        }
+    };
+
+    private onPointerUp = async () => {
+        const d = this.dragging;
+        if (!d || !d.active) return;
+        d.active = false;
+        if (d.moved) {
+            try {
+                await updateSeatPosition(d.seat.id, d.box.x, d.box.y);
+                if (this.alive) this.flash("Posisi tersimpan");
+            } catch (err) {
+                console.error("Gagal menyimpan posisi kursi:", err);
+                if (this.alive)
+                    this.flash("Gagal menyimpan (hanya admin yang boleh)");
+            }
+        }
+        this.dragging = null;
+        if (this.alive) this.refresh();
+    };
+
+    private flash(message: string) {
+        const t = this.add
+            .text(this.scale.width / 2, this.scale.height - 24, message, {
+                fontFamily: "monospace",
+                fontSize: "16px",
+                color: "#111111",
+                backgroundColor: "#facc15",
+                padding: { x: 10, y: 6 },
+            })
+            .setOrigin(0.5)
+            .setDepth(100);
+        this.time.delayedCall(1500, () => t.destroy());
+    }
 }

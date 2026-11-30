@@ -1,5 +1,5 @@
 import { supabase } from "../lib/supabase";
-import type { PresenceEntry, Status } from "../types";
+import type { PresenceEntry, Status, SeatRow } from "../types";
 
 export async function fetchRooms() {
     const { data, error } = await supabase
@@ -105,4 +105,41 @@ export async function setStatus(status: Status) {
         .eq("user_id", uid)
         .is("checked_out_at", null);
     if (error) throw error;
+}
+
+export async function fetchSeats(roomId: number): Promise<SeatRow[]> {
+    const { data, error } = await supabase
+        .from("seats")
+        .select("id, label, x, y")
+        .eq("room_id", roomId)
+        .order("id");
+    if (error) throw error;
+    return (data ?? []) as SeatRow[];
+}
+
+export async function updateSeatPosition(id: number, x: number, y: number) {
+    const { data, error } = await supabase
+        .from("seats")
+        .update({ x, y })
+        .eq("id", id)
+        .select("id");
+    if (error) throw error;
+    // Aturan RLS tidak melempar error, hanya mengubah 0 baris. Cek sendiri.
+    if (!data || data.length === 0)
+        throw new Error("Tidak diizinkan atau kursi tidak ditemukan");
+}
+
+export async function fetchIsAdmin(): Promise<boolean> {
+    const uid = await currentUserId();
+    if (!uid) return false;
+    const { data, error } = await supabase
+        .from("admins")
+        .select("user_id")
+        .eq("user_id", uid)
+        .maybeSingle();
+    if (error) {
+        console.error("Gagal cek admin:", error);
+        return false;
+    }
+    return !!data;
 }
