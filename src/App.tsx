@@ -1,63 +1,109 @@
-import { useEffect, useRef, useState } from 'react';
-import { IRefPhaserGame, PhaserGame } from './PhaserGame';
-import { EventBus } from './game/EventBus';
-import StatusPanel from './components/StatusPanel';
-import PresenceList from './components/PresenceList';
-import LoginPage from './components/LoginPage';
-import SetPasswordPage from './components/SetPasswordPage';
-import OfficeControls from './components/OfficeControls';
-import { useAuth } from './hooks/useAuth';
-import { useRealtimePresence } from './hooks/useRealtimePresence';
-import type { PresenceEntry } from './types';
+import { useEffect, useRef, useState } from "react";
+import { IRefPhaserGame, PhaserGame } from "./PhaserGame";
+import { EventBus } from "./game/EventBus";
+import { setRoom } from "./game/roomState";
+import StatusPanel from "./components/StatusPanel";
+import PresenceList from "./components/PresenceList";
+import LoginPage from "./components/LoginPage";
+import SetPasswordPage from "./components/SetPasswordPage";
+import OfficeControls from "./components/OfficeControls";
+import { useAuth } from "./hooks/useAuth";
+import { useRealtimePresence } from "./hooks/useRealtimePresence";
+import { fetchRooms } from "./services/attendanceService";
+import type { PresenceEntry, Room } from "./types";
 
 function App() {
-    const phaserRef = useRef<IRefPhaserGame | null>(null);
-    const [selected, setSelected] = useState<PresenceEntry | null>(null);
-    const [changing, setChanging] = useState(false);
-    const { session, loading, recovery, clearRecovery } = useAuth();
+  const phaserRef = useRef<IRefPhaserGame | null>(null);
+  const [selected, setSelected] = useState<PresenceEntry | null>(null);
+  const [changing, setChanging] = useState(false);
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [roomId, setRoomId] = useState<number | null>(null);
+  const { session, loading, recovery, clearRecovery } = useAuth();
 
-    useRealtimePresence(!!session);
+  useRealtimePresence(!!session);
 
-    useEffect(() => {
-        const onClick = (p: PresenceEntry) => setSelected(p);
-        const onUpdated = (list: PresenceEntry[]) =>
-            setSelected((prev) =>
-                prev ? list.find((x) => x.userId === prev.userId) ?? null : null
-            );
-        EventBus.on('avatar:clicked', onClick);
-        EventBus.on('presence:updated', onUpdated);
-        return () => {
-            EventBus.off('avatar:clicked', onClick);
-            EventBus.off('presence:updated', onUpdated);
-        };
-    }, []);
+  // Ambil daftar ruangan sekali per akun yang login (bukan tiap token diperbarui)
+  const userId = session?.user.id;
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    fetchRooms()
+      .then((list) => {
+        if (cancelled) return;
+        setRooms(list);
+        if (list[0]) {
+          setRoom(list[0]);
+          setRoomId(list[0].id);
+          EventBus.emit("presence:refresh");
+        }
+      })
+      .catch((err) => console.error("Gagal ambil ruangan:", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
 
-    if (loading) return <div style={{ color: '#fff', padding: 24 }}>Memuat...</div>;
-    if (!session) return <LoginPage />;
+  useEffect(() => {
+    const onClick = (p: PresenceEntry) => setSelected(p);
+    const onUpdated = (list: PresenceEntry[]) =>
+      setSelected((prev) =>
+        prev ? (list.find((x) => x.userId === prev.userId) ?? null) : null,
+      );
+    EventBus.on("avatar:clicked", onClick);
+    EventBus.on("presence:updated", onUpdated);
+    return () => {
+      EventBus.off("avatar:clicked", onClick);
+      EventBus.off("presence:updated", onUpdated);
+    };
+  }, []);
 
-    // Wajib atur password: dari tautan reset, atau login pertama (belum ada penanda)
-    const mustSetPassword = recovery || !session.user.user_metadata?.password_set;
-    if (mustSetPassword || changing) {
-        return (
-            <SetPasswordPage
-                title={recovery ? 'Buat password baru' : mustSetPassword ? 'Buat password Anda' : 'Ganti password'}
-                onDone={() => { clearRecovery(); setChanging(false); }}
-                onCancel={mustSetPassword ? undefined : () => setChanging(false)}
-            />
-        );
-    }
+  const changeRoom = (id: number) => {
+    const room = rooms.find((r) => r.id === id);
+    if (!room) return;
+    setRoom(room);
+    setRoomId(id);
+    setSelected(null);
+    EventBus.emit("presence:refresh");
+  };
 
+  if (loading)
+    return <div style={{ color: "#fff", padding: 24 }}>Memuat...</div>;
+  if (!session) return <LoginPage />;
+
+  const mustSetPassword = recovery || !session.user.user_metadata?.password_set;
+  if (mustSetPassword || changing) {
     return (
-        <div id="app">
-            <PhaserGame ref={phaserRef} />
-            <OfficeControls
-                email={session.user.email ?? ''}
-                onChangePassword={() => setChanging(true)}
-            />
-            <StatusPanel entry={selected} onClose={() => setSelected(null)} />
-            <PresenceList />
-        </div>
+      <SetPasswordPage
+        title={
+          recovery
+            ? "Buat password baru"
+            : mustSetPassword
+              ? "Buat password Anda"
+              : "Ganti password"
+        }
+        onDone={() => {
+          clearRecovery();
+          setChanging(false);
+        }}
+        onCancel={mustSetPassword ? undefined : () => setChanging(false)}
+      />
     );
+  }
+
+  return (
+    <div id="app">
+      <PhaserGame ref={phaserRef} />
+      <OfficeControls
+        email={session.user.email ?? ""}
+        rooms={rooms}
+        roomId={roomId}
+        onRoomChange={changeRoom}
+        onChangePassword={() => setChanging(true)}
+      />
+      <StatusPanel entry={selected} onClose={() => setSelected(null)} />
+      <PresenceList />
+    </div>
+  );
 }
 
 export default App;

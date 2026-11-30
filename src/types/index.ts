@@ -1,4 +1,4 @@
-export type Status = 'at_desk' | 'meeting' | 'break' | 'focus' | 'wfh';
+export type Status = "at_desk" | "meeting" | "break" | "focus" | "wfh";
 
 export interface PresenceEntry {
   userId: string;
@@ -9,4 +9,9 @@ export interface PresenceEntry {
   y: number;
   color: number; // warna baju, format 0xRRGGBB
   checkedInAt: string;
+}
+
+export interface Room {
+  id: number;
+  name: string;
 }
