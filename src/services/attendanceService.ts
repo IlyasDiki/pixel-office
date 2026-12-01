@@ -1,5 +1,6 @@
 import { supabase } from "../lib/supabase";
-import type { PresenceEntry, Room, Status, SeatRow } from "../types";
+import { hexToInt } from "../game/pixelArt";
+import type { AvatarLook, PresenceEntry, Room, Status, SeatRow } from "../types";
 
 export async function fetchRooms() {
     const { data, error } = await supabase
@@ -12,32 +13,32 @@ export async function fetchRooms() {
 }
 
 export async function fetchPresence(roomId: number): Promise<PresenceEntry[]> {
-    const { data, error } = await supabase
-        .from("attendance")
-        .select(
-            "user_id, status, checked_in_at, seats!inner(label, x, y, room_id), profiles(full_name, avatar_color)",
-        )
-        .is("checked_out_at", null)
-        .eq("seats.room_id", roomId);
+  const { data, error } = await supabase
+    .from('attendance')
+    .select(
+      'user_id, status, checked_in_at, seats!inner(label, x, y, room_id), profiles(full_name, avatar_color, skin_color, hair_color, hair_style)'
+    )
+    .is('checked_out_at', null)
+    .eq('seats.room_id', roomId);
 
-    if (error) throw error;
+  if (error) throw error;
 
-    return (data ?? []).map((row: any) => ({
-        userId: row.user_id,
-        name: row.profiles.full_name,
-        status: row.status as Status,
-        seatLabel: row.seats.label,
-        x: row.seats.x,
-        y: row.seats.y,
-        color: parseInt(
-            (row.profiles.avatar_color ?? "#4f46e5").replace("#", ""),
-            16,
-        ),
-        checkedInAt: new Date(row.checked_in_at).toLocaleTimeString("id-ID", {
-            hour: "2-digit",
-            minute: "2-digit",
-        }),
-    }));
+  return (data ?? []).map((row: any) => ({
+    userId: row.user_id,
+    name: row.profiles.full_name,
+    status: row.status as Status,
+    seatLabel: row.seats.label,
+    x: row.seats.x,
+    y: row.seats.y,
+    color: hexToInt(row.profiles.avatar_color, 0x4f46e5),
+    skin: hexToInt(row.profiles.skin_color, 0xffd7b0),
+    hair: hexToInt(row.profiles.hair_color, 0x3b2a20),
+    hairStyle: row.profiles.hair_style ?? 0,
+    checkedInAt: new Date(row.checked_in_at).toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+  }));
 }
 
 async function currentUserId() {
@@ -296,4 +297,46 @@ export async function deleteRoom(id: number) {
   const { data, error } = await supabase.from('rooms').delete().eq('id', id).select('id');
   if (error) throw error;
   if (!data || data.length === 0) throw new Error('Tidak diizinkan atau ruangan tidak ditemukan');
+}
+
+export async function fetchMyLook(): Promise<AvatarLook | null> {
+  const uid = await currentUserId();
+  if (!uid) return null;
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('avatar_color, skin_color, hair_color, hair_style')
+    .eq('id', uid)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  return {
+    shirt: data.avatar_color ?? '#4f46e5',
+    skin: data.skin_color ?? '#ffd7b0',
+    hair: data.hair_color ?? '#3b2a20',
+    hairStyle: data.hair_style ?? 0,
+  };
+}
+
+export async function saveMyLook(look: AvatarLook) {
+  const uid = await currentUserId();
+  if (!uid) throw new Error('Belum login');
+  const isHex = (v: string) => /^#[0-9a-fA-F]{6}$/.test(v);
+  if (!isHex(look.shirt) || !isHex(look.skin) || !isHex(look.hair)) {
+    throw new Error('Format warna tidak valid');
+  }
+  if (!Number.isInteger(look.hairStyle) || look.hairStyle < 0 || look.hairStyle > 3) {
+    throw new Error('Gaya rambut tidak valid');
+  }
+  const { data, error } = await supabase
+    .from('profiles')
+    .update({
+      avatar_color: look.shirt,
+      skin_color: look.skin,
+      hair_color: look.hair,
+      hair_style: look.hairStyle,
+    })
+    .eq('id', uid)
+    .select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('Profil tidak ditemukan atau tidak diizinkan');
 }

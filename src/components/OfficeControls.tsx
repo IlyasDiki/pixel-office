@@ -26,6 +26,7 @@ interface Props {
     isAdmin: boolean;
     editing: boolean;
     onToggleEdit: () => void;
+    onEditAvatar: () => void;
 }
 
 export default function OfficeControls({
@@ -37,6 +38,7 @@ export default function OfficeControls({
     isAdmin,
     editing,
     onToggleEdit,
+    onEditAvatar,
 }: Props) {
     const [me, setMe] = useState<{ status: Status } | null>(null);
     const [freeSeats, setFreeSeats] = useState<{ id: number; label: string }[]>(
@@ -166,6 +168,7 @@ export default function OfficeControls({
                     {editing ? "Selesai edit ruangan" : "Mode edit ruangan"}
                 </button>
             )}
+            <button disabled={busy} onClick={onEditAvatar}>Ubah avatar</button>
             <button disabled={busy} onClick={onChangePassword}>
                 Ganti password
             </button>

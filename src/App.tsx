@@ -8,6 +8,7 @@ import LoginPage from './components/LoginPage';
 import SetPasswordPage from './components/SetPasswordPage';
 import OfficeControls from './components/OfficeControls';
 import EditorPanel from './components/EditorPanel';
+import AvatarEditor from './components/AvatarEditor';
 import { useAuth } from './hooks/useAuth';
 import { useRealtimePresence } from './hooks/useRealtimePresence';
 import { fetchIsAdmin, fetchRooms } from './services/attendanceService';
@@ -21,6 +22,7 @@ function App() {
     const [roomId, setRoomId] = useState<number | null>(null);
     const [isAdmin, setIsAdmin] = useState(false);
     const [editing, setEditing] = useState(false);
+    const [avatarOpen, setAvatarOpen] = useState(false);
     const { session, loading, recovery, clearRecovery } = useAuth();
     const roomIdRef = useRef<number | null>(null);
 
@@ -74,6 +76,7 @@ function App() {
         setEditMode(false);
         setEditing(false);
         setIsAdmin(false);
+        setAvatarOpen(false);
         if (!userId) return;
         let cancelled = false;
         fetchIsAdmin().then((value) => {
@@ -144,12 +147,14 @@ function App() {
                 isAdmin={isAdmin}
                 editing={editing}
                 onToggleEdit={toggleEdit}
+                onEditAvatar={() => setAvatarOpen(true)}
             />
             <StatusPanel entry={selected} onClose={() => setSelected(null)} />
             <PresenceList />
             {editing && isAdmin && (
                 <EditorPanel rooms={rooms} roomId={roomId} onRoomsChanged={reloadRooms} />
             )}
+            {avatarOpen && <AvatarEditor onClose={() => setAvatarOpen(false)} />}
         </div>
     );
 }

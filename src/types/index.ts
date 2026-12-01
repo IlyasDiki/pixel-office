@@ -8,6 +8,9 @@ export interface PresenceEntry {
     x: number;
     y: number;
     color: number; // warna baju, format 0xRRGGBB
+    skin?: number;
+    hair?: number;
+    hairStyle?: number;
     checkedInAt: string;
 }
 
@@ -21,4 +24,11 @@ export interface SeatRow {
     label: string;
     x: number;
     y: number;
+}
+
+export interface AvatarLook {
+    shirt: string; // format '#rrggbb'
+    skin: string;
+    hair: string;
+    hairStyle: number; // 0..3
 }

@@ -23,6 +23,7 @@ export function useRealtimePresence(enabled: boolean) {
       .channel('attendance-changes')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance' }, schedule)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'seats' }, schedule)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, schedule)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms' }, scheduleRooms)
       .subscribe((status) => {
         // Saat (re)connect, ambil data terbaru supaya perubahan yang terlewat ikut terambil

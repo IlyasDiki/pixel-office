@@ -138,7 +138,12 @@ export class Game extends Scene {
     // Avatar digambar lebih dulu; meja menutupi bagian bawahnya (kesan duduk)
     let avatar: GameObjects.Graphics | undefined;
     if (p) {
-      avatar = createAvatarGraphics(this, p.color);
+      avatar = createAvatarGraphics(this, {
+        shirt: p.color,
+        skin: p.skin ?? 0xffd7b0,
+        hair: p.hair ?? 0x3b2a20,
+        hairStyle: p.hairStyle ?? 0,
+      });
       avatar.setPosition(-(AVATAR_W * PIXEL) / 2, 33 - AVATAR_H * PIXEL);
       box.add(avatar);
     }
