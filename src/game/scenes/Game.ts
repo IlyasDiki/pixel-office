@@ -12,6 +12,10 @@ import {
     updateSeatPosition,
 } from "../../services/attendanceService";
 import type { PresenceEntry, SeatRow, Status } from "../../types";
+import {
+  AVATAR_H, AVATAR_W, DESK_W, PIXEL,
+  createAvatarGraphics, createDeskGraphics,
+} from '../pixelArt';
 
 const STATUS_COLOR: Record<Status, number> = {
     at_desk: 0x22c55e,
@@ -95,22 +99,28 @@ export class Game extends Scene {
     };
 
     private drawRoom() {
-        const { width, height } = this.scale;
-        this.add.rectangle(width / 2, height / 2, width, height, 0x2f3349);
-        this.add.rectangle(width / 2, 40, width, 80, 0x1f2233);
-        this.titleText = this.add.text(24, 28, "", {
-            fontFamily: "monospace",
-            fontSize: "24px",
-            color: "#ffffff",
-        });
-        this.hintText = this.add
-            .text(width - 24, 32, "", {
-                fontFamily: "monospace",
-                fontSize: "16px",
-                color: "#facc15",
-            })
-            .setOrigin(1, 0);
+    const { width, height } = this.scale;
+
+    // Lantai kotak-kotak halus
+    const floor = this.add.graphics();
+    for (let y = 0; y < height; y += 32) {
+      for (let x = 0; x < width; x += 32) {
+        floor.fillStyle(((x + y) / 32) % 2 === 0 ? 0x2f3349 : 0x2b2f44, 1);
+        floor.fillRect(x, y, 32, 32);
+      }
     }
+
+    // Dinding atas dengan list di bawahnya
+    this.add.rectangle(width / 2, 40, width, 80, 0x1f2233);
+    this.add.rectangle(width / 2, 82, width, 4, 0x3b4262);
+
+    this.titleText = this.add.text(24, 28, '', {
+      fontFamily: 'monospace', fontSize: '24px', color: '#ffffff',
+    });
+    this.hintText = this.add
+      .text(width - 24, 32, '', { fontFamily: 'monospace', fontSize: '16px', color: '#facc15' })
+      .setOrigin(1, 0);
+  }
 
     private redraw(seats: SeatRow[], presence: PresenceEntry[]) {
         this.seatBoxes.forEach((b) => b.destroy());
@@ -121,68 +131,66 @@ export class Game extends Scene {
     }
 
     private drawSeat(seat: SeatRow, p?: PresenceEntry) {
-        const editing = isEditMode();
-        const style = {
-            fontFamily: "monospace",
-            fontSize: "16px",
-            color: "#ffffff",
-        };
-        const box = this.add.container(seat.x, seat.y);
+    const editing = isEditMode();
+    const style = { fontFamily: 'monospace', fontSize: '16px', color: '#ffffff' };
+    const box = this.add.container(seat.x, seat.y);
 
-        const selected = editing && getSelectedSeatId() === seat.id;
-        const desk = this.add
-            .rectangle(0, 50, 150, 56, 0x8b5e3c)
-            .setStrokeStyle(
-                selected ? 4 : 2,
-                selected ? 0x38bdf8 : editing ? 0xfacc15 : 0x5b3a22,
-            );
-        const label = this.add.text(0, 50, seat.label, style).setOrigin(0.5);
-        box.add([desk, label]);
-
-        let body: GameObjects.Rectangle | undefined;
-        if (p) {
-            body = this.add.rectangle(0, 0, 36, 44, p.color);
-            const head = this.add.circle(0, -34, 14, 0xffd7b0);
-            const dot = this.add
-                .circle(22, -52, 6, STATUS_COLOR[p.status])
-                .setStrokeStyle(2, 0x000000);
-            const name = this.add.text(0, -72, p.name, style).setOrigin(0.5);
-            box.add([body, head, dot, name]);
-        }
-
-        // area sentuh transparan yang lebih besar
-        // Area sentuh transparan:
-        // - kursi berisi: avatar + meja
-        // - kursi kosong: hanya meja, dan hanya di mode edit
-        if (editing || p) {
-            const hit = p
-                ? this.add.rectangle(0, -2, 160, 164, 0xffffff, 0.001)
-                : this.add.rectangle(0, 50, 150, 56, 0xffffff, 0.001);
-            box.add(hit);
-            hit.setInteractive({ useHandCursor: true });
-            hit.on("pointerover", () => {
-                if (!isEditMode()) body?.setScale(1.1);
-            });
-            hit.on("pointerout", () => body?.setScale(1));
-            hit.on("pointerdown", (pointer: PointerLike) => {
-                if (isEditMode()) {
-                    if (this.dragging) return;
-                    this.dragging = {
-                        seat,
-                        box,
-                        moved: false,
-                        active: true,
-                        dx: box.x - pointer.worldX,
-                        dy: box.y - pointer.worldY,
-                    };
-                } else if (p) {
-                    EventBus.emit("avatar:clicked", p);
-                }
-            });
-        }
-
-        this.seatBoxes.push(box);
+    // Avatar digambar lebih dulu; meja menutupi bagian bawahnya (kesan duduk)
+    let avatar: GameObjects.Graphics | undefined;
+    if (p) {
+      avatar = createAvatarGraphics(this, p.color);
+      avatar.setPosition(-(AVATAR_W * PIXEL) / 2, 33 - AVATAR_H * PIXEL);
+      box.add(avatar);
     }
+
+    const desk = createDeskGraphics(this);
+    desk.setPosition(-(DESK_W * PIXEL) / 2, -14);
+    box.add(desk);
+    box.add(this.add.text(0, 43, seat.label, style).setOrigin(0.5));
+
+    if (p) {
+      const dot = this.add.circle(26, -30, 6, STATUS_COLOR[p.status]).setStrokeStyle(2, 0x000000);
+      const name = this.add.text(0, -52, p.name, style).setOrigin(0.5);
+      box.add([dot, name]);
+    }
+
+    // Bingkai hanya di mode edit: kuning = biasa, biru = terpilih
+    if (editing) {
+      const selected = getSelectedSeatId() === seat.id;
+      box.add(
+        this.add
+          .rectangle(0, 20, 156, 76)
+          .setStrokeStyle(selected ? 4 : 2, selected ? 0x38bdf8 : 0xfacc15)
+      );
+    }
+
+    // Area sentuh transparan:
+    // - kursi berisi: avatar + meja
+    // - kursi kosong: hanya meja, dan hanya di mode edit
+    if (editing || p) {
+      const hit = p
+        ? this.add.rectangle(0, -9, 160, 130, 0xffffff, 0.001)
+        : this.add.rectangle(0, 20, 150, 70, 0xffffff, 0.001);
+      box.add(hit);
+      hit.setInteractive({ useHandCursor: true });
+      hit.on('pointerover', () => { if (!isEditMode()) avatar?.setAlpha(0.8); });
+      hit.on('pointerout', () => avatar?.setAlpha(1));
+      hit.on('pointerdown', (pointer: PointerLike) => {
+        if (isEditMode()) {
+          if (this.dragging) return;
+          this.dragging = {
+            seat, box, moved: false, active: true,
+            dx: box.x - pointer.worldX,
+            dy: box.y - pointer.worldY,
+          };
+        } else if (p) {
+          EventBus.emit('avatar:clicked', p);
+        }
+      });
+    }
+
+    this.seatBoxes.push(box);
+  }
 
     private onPointerMove = (pointer: PointerLike) => {
         const d = this.dragging;

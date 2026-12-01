@@ -46,3 +46,7 @@ html, body {
     .panel-list     { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 30vh; }
     .panel button, .panel select { min-height: 40px; font-size: 16px; }
 }
+
+#game-container canvas {
+    image-rendering: pixelated;
+}
