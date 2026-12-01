@@ -71,10 +71,8 @@ export default function SeatEditor({ roomId }: { roomId: number | null }) {
 
     return (
         <div
-            className="panel panel-status"
             style={{ display: "flex", flexDirection: "column", gap: 8 }}
         >
-            <strong>Edit kursi</strong>
             <button disabled={busy} onClick={add}>
                 + Tambah kursi
             </button>

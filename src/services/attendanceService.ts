@@ -1,5 +1,5 @@
 import { supabase } from "../lib/supabase";
-import type { PresenceEntry, Status, SeatRow } from "../types";
+import type { PresenceEntry, Room, Status, SeatRow } from "../types";
 
 export async function fetchRooms() {
     const { data, error } = await supabase
@@ -216,4 +216,84 @@ export async function deleteSeat(id: number) {
     if (error) throw error;
     if (!data || data.length === 0)
         throw new Error("Tidak diizinkan atau kursi tidak ditemukan");
+}
+
+export async function addRoom(): Promise<Room> {
+  const { data: existing, error: e1 } = await supabase
+    .from('rooms')
+    .select('id, name, sort_order');
+  if (e1) throw e1;
+  const rows = existing ?? [];
+  const names = new Set(rows.map((r) => r.name));
+  let n = rows.length + 1;
+  while (names.has(`Ruangan ${n}`)) n++;
+  const nextOrder = rows.reduce((m, r) => Math.max(m, r.sort_order), 0) + 1;
+
+  const { data, error } = await supabase
+    .from('rooms')
+    .insert({ name: `Ruangan ${n}`, sort_order: nextOrder })
+    .select('id, name')
+    .single();
+  if (error) throw error;
+  return data as Room;
+}
+
+export async function renameRoom(id: number, name: string) {
+  const clean = name.trim();
+  if (!clean) throw new Error('Nama ruangan tidak boleh kosong');
+  if (clean.length > 30) throw new Error('Nama ruangan maksimal 30 karakter');
+  const { data, error } = await supabase
+    .from('rooms')
+    .update({ name: clean })
+    .eq('id', id)
+    .select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('Tidak diizinkan atau ruangan tidak ditemukan');
+}
+
+// Tukar posisi dengan tetangganya, lalu beri nomor urut ulang 0..n-1
+export async function moveRoom(id: number, direction: -1 | 1) {
+  const { data, error } = await supabase
+    .from('rooms')
+    .select('id')
+    .order('sort_order')
+    .order('id');
+  if (error) throw error;
+  const ids = (data ?? []).map((r) => r.id as number);
+  const i = ids.indexOf(id);
+  const j = i + direction;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+
+  const results = await Promise.all(
+    ids.map((rid, index) =>
+      supabase.from('rooms').update({ sort_order: index }).eq('id', rid).select('id')
+    )
+  );
+  for (const r of results) {
+    if (r.error) throw r.error;
+    if (!r.data || r.data.length === 0) throw new Error('Tidak diizinkan');
+  }
+}
+
+export async function deleteRoom(id: number) {
+  const { data: all, error: e0 } = await supabase.from('rooms').select('id');
+  if (e0) throw e0;
+  if ((all ?? []).length <= 1) throw new Error('Tidak bisa menghapus ruangan terakhir.');
+
+  // Ruangan tidak boleh dihapus kalau masih ada yang duduk di kursinya
+  const { data: busy, error: e1 } = await supabase
+    .from('attendance')
+    .select('seats!inner(room_id), profiles(full_name)')
+    .is('checked_out_at', null)
+    .eq('seats.room_id', id);
+  if (e1) throw e1;
+  if (busy && busy.length > 0) {
+    const name = (busy[0] as any).profiles?.full_name ?? 'seseorang';
+    throw new Error(`Masih ada yang di ruangan ini (${name}). Minta mereka Pulang dulu.`);
+  }
+
+  const { data, error } = await supabase.from('rooms').delete().eq('id', id).select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('Tidak diizinkan atau ruangan tidak ditemukan');
 }
