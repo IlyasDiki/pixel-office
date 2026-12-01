@@ -151,28 +151,35 @@ export class Game extends Scene {
         }
 
         // area sentuh transparan yang lebih besar
-        const hit = this.add.rectangle(0, 3, 160, 170, 0xffffff, 0.001);
-        box.add(hit);
-        hit.setInteractive({ useHandCursor: editing || !!p });
-        hit.on("pointerover", () => {
-            if (!isEditMode()) body?.setScale(1.1);
-        });
-        hit.on("pointerout", () => body?.setScale(1));
-        hit.on("pointerdown", (pointer: PointerLike) => {
-            if (isEditMode()) {
-                if (this.dragging) return;
-                this.dragging = {
-                    seat,
-                    box,
-                    moved: false,
-                    active: true,
-                    dx: box.x - pointer.worldX,
-                    dy: box.y - pointer.worldY,
-                };
-            } else if (p) {
-                EventBus.emit("avatar:clicked", p);
-            }
-        });
+        // Area sentuh transparan:
+        // - kursi berisi: avatar + meja
+        // - kursi kosong: hanya meja, dan hanya di mode edit
+        if (editing || p) {
+            const hit = p
+                ? this.add.rectangle(0, -2, 160, 164, 0xffffff, 0.001)
+                : this.add.rectangle(0, 50, 150, 56, 0xffffff, 0.001);
+            box.add(hit);
+            hit.setInteractive({ useHandCursor: true });
+            hit.on("pointerover", () => {
+                if (!isEditMode()) body?.setScale(1.1);
+            });
+            hit.on("pointerout", () => body?.setScale(1));
+            hit.on("pointerdown", (pointer: PointerLike) => {
+                if (isEditMode()) {
+                    if (this.dragging) return;
+                    this.dragging = {
+                        seat,
+                        box,
+                        moved: false,
+                        active: true,
+                        dx: box.x - pointer.worldX,
+                        dy: box.y - pointer.worldY,
+                    };
+                } else if (p) {
+                    EventBus.emit("avatar:clicked", p);
+                }
+            });
+        }
 
         this.seatBoxes.push(box);
     }
