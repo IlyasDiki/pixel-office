@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { IRefPhaserGame, PhaserGame } from "./PhaserGame";
 import { EventBus } from "./game/EventBus";
-import { setEditMode, setRoom } from "./game/roomState";
+import { setEditMode, setRoom, setSelectedSeatId } from "./game/roomState";
 import StatusPanel from "./components/StatusPanel";
 import PresenceList from "./components/PresenceList";
 import LoginPage from "./components/LoginPage";
@@ -11,6 +11,7 @@ import { useAuth } from "./hooks/useAuth";
 import { useRealtimePresence } from "./hooks/useRealtimePresence";
 import { fetchIsAdmin, fetchRooms } from "./services/attendanceService";
 import type { PresenceEntry, Room } from "./types";
+import SeatEditor from "./components/SeatEditor";
 
 function App() {
     const phaserRef = useRef<IRefPhaserGame | null>(null);
@@ -83,6 +84,8 @@ function App() {
         setRoom(room);
         setRoomId(id);
         setSelected(null);
+        setSelectedSeatId(null);
+        EventBus.emit("seat:selected", null);
         EventBus.emit("presence:refresh");
     };
 
@@ -91,6 +94,8 @@ function App() {
         setEditing(next);
         setEditMode(next);
         setSelected(null);
+        setSelectedSeatId(null);
+        EventBus.emit("seat:selected", null);
         EventBus.emit("presence:refresh");
     };
 
@@ -135,6 +140,7 @@ function App() {
                 onToggleEdit={toggleEdit}
             />
             <StatusPanel entry={selected} onClose={() => setSelected(null)} />
+            {editing && isAdmin && <SeatEditor roomId={roomId} />}
             <PresenceList />
         </div>
     );

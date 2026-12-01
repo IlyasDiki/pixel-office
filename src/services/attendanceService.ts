@@ -143,3 +143,77 @@ export async function fetchIsAdmin(): Promise<boolean> {
     }
     return !!data;
 }
+
+// Cari petak kosong pertama untuk kursi baru (kisi 176 piksel)
+function findFreeSpot(seats: { x: number; y: number }[]) {
+    for (let y = 224; y <= 576; y += 176) {
+        for (let x = 160; x <= 864; x += 176) {
+            const clash = seats.some(
+                (s) => Math.abs(s.x - x) < 170 && Math.abs(s.y - y) < 160,
+            );
+            if (!clash) return { x, y };
+        }
+    }
+    return { x: 512, y: 400 };
+}
+
+export async function addSeat(roomId: number): Promise<SeatRow> {
+    const { data: existing, error: e1 } = await supabase
+        .from("seats")
+        .select("id, label, x, y")
+        .eq("room_id", roomId);
+    if (e1) throw e1;
+
+    const seats = (existing ?? []) as SeatRow[];
+    const used = new Set(seats.map((s) => s.label));
+    let n = 1;
+    while (used.has(`K${n}`)) n++;
+    const spot = findFreeSpot(seats);
+
+    const { data, error } = await supabase
+        .from("seats")
+        .insert({ room_id: roomId, label: `K${n}`, x: spot.x, y: spot.y })
+        .select("id, label, x, y")
+        .single();
+    if (error) throw error;
+    return data as SeatRow;
+}
+
+export async function renameSeat(id: number, label: string) {
+    const clean = label.trim();
+    if (!clean) throw new Error("Nama kursi tidak boleh kosong");
+    if (clean.length > 12) throw new Error("Nama kursi maksimal 12 karakter");
+    const { data, error } = await supabase
+        .from("seats")
+        .update({ label: clean })
+        .eq("id", id)
+        .select("id");
+    if (error) throw error; // kode 23505 = nama sudah dipakai di ruangan ini
+    if (!data || data.length === 0)
+        throw new Error("Tidak diizinkan atau kursi tidak ditemukan");
+}
+
+export async function deleteSeat(id: number) {
+    // Kursi yang sedang dipakai tidak boleh dihapus
+    const { data: busy, error: e1 } = await supabase
+        .from("attendance")
+        .select("profiles(full_name)")
+        .eq("seat_id", id)
+        .is("checked_out_at", null);
+    if (e1) throw e1;
+    if (busy && busy.length > 0) {
+        const name = (busy[0] as any).profiles?.full_name ?? "seseorang";
+        throw new Error(
+            `Kursi sedang dipakai ${name}. Minta mereka Pulang dulu.`,
+        );
+    }
+
+    const { data, error } = await supabase
+        .from("seats")
+        .delete()
+        .eq("id", id)
+        .select("id");
+    if (error) throw error;
+    if (!data || data.length === 0)
+        throw new Error("Tidak diizinkan atau kursi tidak ditemukan");
+}

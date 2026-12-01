@@ -1,6 +1,11 @@
 import { GameObjects, Scene } from "phaser";
 import { EventBus } from "../EventBus";
-import { getRoom, isEditMode } from "../roomState";
+import {
+    getRoom,
+    getSelectedSeatId,
+    isEditMode,
+    setSelectedSeatId,
+} from "../roomState";
 import {
     fetchPresence,
     fetchSeats,
@@ -83,6 +88,7 @@ export class Game extends Scene {
             );
             this.redraw(seats, list);
             EventBus.emit("presence:updated", list);
+            EventBus.emit("seats:updated", seats);
         } catch (err) {
             console.error("Gagal ambil data ruangan:", err);
         }
@@ -123,9 +129,13 @@ export class Game extends Scene {
         };
         const box = this.add.container(seat.x, seat.y);
 
+        const selected = editing && getSelectedSeatId() === seat.id;
         const desk = this.add
             .rectangle(0, 50, 150, 56, 0x8b5e3c)
-            .setStrokeStyle(2, editing ? 0xfacc15 : 0x5b3a22);
+            .setStrokeStyle(
+                selected ? 4 : 2,
+                selected ? 0x38bdf8 : editing ? 0xfacc15 : 0x5b3a22,
+            );
         const label = this.add.text(0, 50, seat.label, style).setOrigin(0.5);
         box.add([desk, label]);
 
@@ -183,6 +193,11 @@ export class Game extends Scene {
         const d = this.dragging;
         if (!d || !d.active) return;
         d.active = false;
+
+        // Pilih kursi ini (juga setelah digeser) supaya panel edit menampilkannya
+        setSelectedSeatId(d.seat.id);
+        EventBus.emit("seat:selected", { ...d.seat, x: d.box.x, y: d.box.y });
+
         if (d.moved) {
             try {
                 await updateSeatPosition(d.seat.id, d.box.x, d.box.y);
