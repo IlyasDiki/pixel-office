@@ -11,7 +11,7 @@ const DOT: Record<Status, string> = {
 
 export default function PresenceList() {
   const [list, setList] = useState<PresenceEntry[]>([]);
-  const [open, setOpen] = useState(window.innerWidth < 800);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     const onUpdated = (l: PresenceEntry[]) => setList(l);
@@ -22,8 +22,8 @@ export default function PresenceList() {
   }, []);
 
   return (
-    <div className="panel panel-list">
-      <button onClick={() => setOpen(!open)} style={{ width: '100%' }}>
+    <div className={`panel panel-list${open ? '' : ' collapsed'}`}>
+      <button onClick={() => setOpen(!open)} style={{ width: open ? '100%' : 'auto' }}>
         Di kantor ({list.length}) {open ? '▾' : '▸'}
       </button>
       {open && (

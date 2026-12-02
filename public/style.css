@@ -40,7 +40,7 @@ html, body {
 .panel-status   { right: 16px; bottom: 16px; width: 240px; z-index: 11; }
 .panel-list     { left: 16px; bottom: 16px; width: 220px; max-height: 40vh; overflow: auto; padding: 12px; }
 
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 520px) {
     .panel-controls { top: 0; left: 0; right: 0; width: auto; border-radius: 0 0 12px 12px; padding: 12px; }
     .panel-status   { left: 8px; right: 8px; bottom: 8px; width: auto; }
     .panel-list     { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 30vh; }
@@ -49,4 +49,18 @@ html, body {
 
 #game-container canvas {
     image-rendering: pixelated;
+}
+
+/* Panel yang diciutkan: hanya tampil sebagai tombol kecil */
+.panel-controls.collapsed {
+    top: 8px; left: auto; right: 8px; width: auto;
+    padding: 6px; border-radius: 10px;
+}
+.panel-list.collapsed {
+    left: 8px; right: auto; bottom: 8px; width: auto;
+    padding: 6px; border-radius: 10px;
+}
+.panel-status.collapsed {
+    left: auto; right: 8px; bottom: 8px; width: auto;
+    padding: 6px; border-radius: 10px;
 }

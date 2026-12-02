@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import SeatEditor from './SeatEditor';
 import RoomEditor from './RoomEditor';
+import { isCompactScreen } from '../lib/screen';
 import type { Room } from '../types';
 
 interface Props {
@@ -11,6 +12,8 @@ interface Props {
 
 export default function EditorPanel({ rooms, roomId, onRoomsChanged }: Props) {
   const [tab, setTab] = useState<'seat' | 'room'>('seat');
+  // Di HP editor mulai tertutup supaya ruangan terlihat saat menyeret meja
+  const [open, setOpen] = useState(() => !isCompactScreen());
 
   const tabStyle = (active: boolean) => ({
     flex: 1,
@@ -24,15 +27,29 @@ export default function EditorPanel({ rooms, roomId, onRoomsChanged }: Props) {
   });
 
   return (
-    <div className="panel panel-status" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div
+      className={`panel panel-status${open ? '' : ' collapsed'}`}
+      style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+    >
       <div style={{ display: 'flex', gap: 4 }}>
-        <button style={tabStyle(tab === 'seat')} onClick={() => setTab('seat')}>Kursi</button>
-        <button style={tabStyle(tab === 'room')} onClick={() => setTab('room')}>Ruangan</button>
+        {open && (
+          <>
+            <button style={tabStyle(tab === 'seat')} onClick={() => setTab('seat')}>Kursi</button>
+            <button style={tabStyle(tab === 'room')} onClick={() => setTab('room')}>Ruangan</button>
+          </>
+        )}
+        <button
+          style={{ padding: 8 }}
+          aria-label={open ? 'Ciutkan editor' : 'Buka editor'}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? '▾' : '✎ Editor'}
+        </button>
       </div>
-      <div style={{ display: tab === 'seat' ? 'block' : 'none' }}>
+      <div style={{ display: open && tab === 'seat' ? 'block' : 'none' }}>
         <SeatEditor roomId={roomId} />
       </div>
-      <div style={{ display: tab === 'room' ? 'block' : 'none' }}>
+      <div style={{ display: open && tab === 'room' ? 'block' : 'none' }}>
         <RoomEditor rooms={rooms} roomId={roomId} onChanged={onRoomsChanged} />
       </div>
     </div>
