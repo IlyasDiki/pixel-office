@@ -94,9 +94,14 @@ export function buildAvatarRects(look: PixelLook): PixelRect[] {
   return rects;
 }
 
-export function createAvatarGraphics(scene: Scene, look: PixelLook): GameObjects.Graphics {
+export function createAvatarGraphics(
+  scene: Scene,
+  look: PixelLook,
+  maxRows?: number
+): GameObjects.Graphics {
   const g = scene.add.graphics();
   for (const r of buildAvatarRects(look)) {
+    if (maxRows !== undefined && r.y >= maxRows) continue;
     g.fillStyle(r.color, 1);
     g.fillRect(r.x * PIXEL, r.y * PIXEL, r.w * PIXEL, r.h * PIXEL);
   }

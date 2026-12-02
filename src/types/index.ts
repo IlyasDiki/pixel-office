@@ -32,3 +32,14 @@ export interface AvatarLook {
     hair: string;
     hairStyle: number; // 0..3
 }
+
+export interface LogRow {
+    id: number;
+    userId: string;
+    name: string;
+    room: string | null;
+    seat: string | null;
+    isWfh: boolean;
+    checkedIn: string; // ISO
+    checkedOut: string; // ISO
+}

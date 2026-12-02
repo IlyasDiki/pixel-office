@@ -3,7 +3,7 @@ import { EventBus } from '../game/EventBus';
 import { supabase } from '../lib/supabase';
 import { isCompactScreen } from '../lib/screen';
 import {
-  checkIn, checkOut, fetchFreeSeats, fetchMyAttendance, setStatus,
+  checkIn, checkInWfh, checkOut, fetchFreeSeats, fetchMyAttendance, setStatus,
 } from '../services/attendanceService';
 import type { Room, Status } from '../types';
 
@@ -21,20 +21,21 @@ interface Props {
   onRoomChange: (id: number) => void;
   onChangePassword: () => void;
   onEditAvatar: () => void;
+  onOpenHistory: () => void;
   isAdmin: boolean;
   editing: boolean;
   onToggleEdit: () => void;
 }
 
 export default function OfficeControls({
-  email, rooms, roomId, onRoomChange, onChangePassword, onEditAvatar,
+  email, rooms, roomId, onRoomChange, onChangePassword, onEditAvatar, onOpenHistory,
   isAdmin, editing, onToggleEdit,
 }: Props) {
   // Di HP menu mulai tertutup supaya ruangan terlihat penuh
   const [open, setOpen] = useState(() => !isCompactScreen());
   const [me, setMe] = useState<{ status: Status } | null>(null);
   const [freeSeats, setFreeSeats] = useState<{ id: number; label: string }[]>([]);
-  const [seatId, setSeatId] = useState<number | ''>('');
+  const [seatId, setSeatId] = useState<number | 'wfh' | ''>('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -45,7 +46,9 @@ export default function OfficeControls({
       if (!mine && roomId !== null) {
         const seats = await fetchFreeSeats(roomId);
         setFreeSeats(seats);
-        setSeatId((prev) => (seats.some((s) => s.id === prev) ? prev : seats[0]?.id ?? ''));
+        setSeatId((prev) =>
+          prev === 'wfh' || seats.some((s) => s.id === prev) ? prev : seats[0]?.id ?? 'wfh'
+        );
       } else if (!mine) {
         setFreeSeats([]);
         setSeatId('');
@@ -75,7 +78,11 @@ export default function OfficeControls({
     } catch (e) {
       ok = false;
       const err = e as { code?: string; message?: string };
-      setMsg(err.code === '23505' ? 'Kursi itu baru saja diambil orang lain.' : err.message ?? 'Terjadi kesalahan');
+      setMsg(
+        err.code === '23505'
+          ? 'Kursi itu baru saja diambil orang lain, atau kamu sudah tercatat masuk.'
+          : err.message ?? 'Terjadi kesalahan'
+      );
     }
     await load();
     setBusy(false);
@@ -108,27 +115,47 @@ export default function OfficeControls({
 
       {me ? (
         <>
-          <label style={{ fontSize: 13 }}>Status saya</label>
-          <select value={me.status} disabled={busy}
-            onChange={(e) => run(() => setStatus(e.target.value as Status), true)}>
-            {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-          <button disabled={busy} onClick={() => run(checkOut, true)}>Pulang</button>
+          {me.status === 'wfh' ? (
+            <div style={{ fontSize: 14 }}>Status saya: WFH</div>
+          ) : (
+            <>
+              <label style={{ fontSize: 13 }}>Status saya</label>
+              <select
+                value={me.status}
+                disabled={busy}
+                onChange={(e) => run(() => setStatus(e.target.value as Status), true)}
+              >
+                {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </>
+          )}
+          <button disabled={busy} onClick={() => run(checkOut, true)}>
+            {me.status === 'wfh' ? 'Selesai WFH' : 'Pulang'}
+          </button>
         </>
       ) : (
         <>
-          <label style={{ fontSize: 13 }}>Pilih kursi</label>
-          <select value={seatId} disabled={busy || freeSeats.length === 0}
-            onChange={(e) => setSeatId(Number(e.target.value))}>
-            {freeSeats.length === 0 && <option value="">Semua kursi penuh</option>}
+          <label style={{ fontSize: 13 }}>Pilih kursi atau WFH</label>
+          <select
+            value={seatId}
+            disabled={busy}
+            onChange={(e) => setSeatId(e.target.value === 'wfh' ? 'wfh' : Number(e.target.value))}
+          >
             {freeSeats.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+            <option value="wfh">WFH (tanpa kursi)</option>
           </select>
-          <button disabled={busy || seatId === ''} onClick={() => run(() => checkIn(Number(seatId)), true)}>
-            Masuk Kantor
+          <button
+            disabled={busy || seatId === ''}
+            onClick={() =>
+              run(() => (seatId === 'wfh' ? checkInWfh() : checkIn(Number(seatId))), true)
+            }
+          >
+            {seatId === 'wfh' ? 'Mulai WFH' : 'Masuk Kantor'}
           </button>
         </>
       )}
 
+      <button disabled={busy} onClick={onOpenHistory}>Riwayat kehadiran</button>
       <button disabled={busy} onClick={onEditAvatar}>Ubah avatar</button>
       {isAdmin && (
         <button disabled={busy} onClick={onToggleEdit}>

@@ -9,6 +9,7 @@ import {
 import {
     fetchPresence,
     fetchSeats,
+    fetchWfh,
     updateSeatPosition,
 } from "../../services/attendanceService";
 import type { PresenceEntry, SeatRow, Status } from "../../types";
@@ -43,6 +44,7 @@ interface DragState {
 
 export class Game extends Scene {
     private seatBoxes: GameObjects.Container[] = [];
+    private wfhBox?: GameObjects.Container;
     private titleText?: GameObjects.Text;
     private hintText?: GameObjects.Text;
     private alive = true;
@@ -57,6 +59,7 @@ export class Game extends Scene {
         this.alive = true;
         this.dragging = null;
         this.seatBoxes = [];
+        this.wfhBox = undefined;
         this.drawRoom();
 
         this.input.on("pointermove", this.onPointerMove);
@@ -76,27 +79,27 @@ export class Game extends Scene {
     }
 
     private refresh = async () => {
-        const room = getRoom();
-        if (!room) return;
-        if (this.dragging) return; // jangan gambar ulang saat sedang menyeret/menyimpan
-        const id = ++this.reqId;
-        try {
-            const [seats, list] = await Promise.all([
-                fetchSeats(room.id),
-                fetchPresence(room.id),
-            ]);
-            if (!this.alive || id !== this.reqId || this.dragging) return;
-            this.titleText?.setText(room.name);
-            this.hintText?.setText(
-                isEditMode() ? "MODE EDIT: seret meja untuk memindahkan" : "",
-            );
-            this.redraw(seats, list);
-            EventBus.emit("presence:updated", list);
-            EventBus.emit("seats:updated", seats);
-        } catch (err) {
-            console.error("Gagal ambil data ruangan:", err);
-        }
-    };
+    const room = getRoom();
+    if (!room) return;
+    if (this.dragging) return; // jangan gambar ulang saat sedang menyeret/menyimpan
+    const id = ++this.reqId;
+    try {
+      const [seats, list, wfh] = await Promise.all([
+        fetchSeats(room.id),
+        fetchPresence(room.id),
+        fetchWfh(),
+      ]);
+      if (!this.alive || id !== this.reqId || this.dragging) return;
+      this.titleText?.setText(room.name);
+      this.hintText?.setText(isEditMode() ? 'MODE EDIT: seret meja untuk memindahkan' : '');
+      this.redraw(seats, list);
+      this.drawWfh(wfh);
+      EventBus.emit('seats:updated', seats);
+      EventBus.emit('presence:updated', [...list, ...wfh]);
+    } catch (err) {
+      console.error('Gagal ambil data ruangan:', err);
+    }
+  };
 
     private drawRoom() {
     const { width, height } = this.scale;
@@ -129,6 +132,60 @@ export class Game extends Scene {
         const byLabel = new Map(presence.map((p) => [p.seatLabel, p]));
         seats.forEach((s) => this.drawSeat(s, byLabel.get(s.label)));
     }
+
+  // Jalur WFH di bagian bawah ruangan: kepala dan bahu orang yang bekerja dari rumah
+  private drawWfh(list: PresenceEntry[]) {
+    this.wfhBox?.destroy();
+    this.wfhBox = undefined;
+    if (list.length === 0) return;
+
+    const { width, height } = this.scale;
+    const box = this.add.container(0, height - 64);
+    box.add(this.add.rectangle(width / 2, 32, width, 64, 0x1f2233));
+    box.add(this.add.rectangle(width / 2, 2, width, 4, 0x3b4262));
+    box.add(
+      this.add
+        .text(16, 32, 'WFH', { fontFamily: 'monospace', fontSize: '18px', color: '#9ca3af' })
+        .setOrigin(0, 0.5)
+    );
+
+    const MAX = 8;
+    list.slice(0, MAX).forEach((p, i) => {
+      const cx = 140 + i * 110;
+      const avatar = createAvatarGraphics(
+        this,
+        {
+          shirt: p.color,
+          skin: p.skin ?? 0xffd7b0,
+          hair: p.hair ?? 0x3b2a20,
+          hairStyle: p.hairStyle ?? 0,
+        },
+        11
+      );
+      avatar.setPosition(cx - (AVATAR_W * PIXEL) / 2, 4);
+      const label = p.name.length > 10 ? `${p.name.slice(0, 9)}…` : p.name;
+      const name = this.add
+        .text(cx, 50, label, { fontFamily: 'monospace', fontSize: '12px', color: '#ffffff' })
+        .setOrigin(0.5);
+      const hit = this.add.rectangle(cx, 32, 100, 58, 0xffffff, 0.001);
+      hit.setInteractive({ useHandCursor: true });
+      hit.on('pointerdown', () => {
+        if (!isEditMode()) EventBus.emit('avatar:clicked', p);
+      });
+      box.add([avatar, name, hit]);
+    });
+
+    if (list.length > MAX) {
+      box.add(
+        this.add
+          .text(width - 16, 32, `+${list.length - MAX}`, {
+            fontFamily: 'monospace', fontSize: '18px', color: '#9ca3af',
+          })
+          .setOrigin(1, 0.5)
+      );
+    }
+    this.wfhBox = box;
+  }
 
     private drawSeat(seat: SeatRow, p?: PresenceEntry) {
     const editing = isEditMode();
@@ -202,7 +259,7 @@ export class Game extends Scene {
         if (!d || !d.active) return;
         const { width, height } = this.scale;
         const x = snap(clamp(pointer.worldX + d.dx, 80, width - 80));
-        const y = snap(clamp(pointer.worldY + d.dy, 144, height - 80));
+        const y = snap(clamp(pointer.worldY + d.dy, 144, height - 120));
         if (x !== d.box.x || y !== d.box.y) {
             d.box.setPosition(x, y);
             d.moved = true;

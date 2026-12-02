@@ -24,7 +24,7 @@ export default function PresenceList() {
   return (
     <div className={`panel panel-list${open ? '' : ' collapsed'}`}>
       <button onClick={() => setOpen(!open)} style={{ width: open ? '100%' : 'auto' }}>
-        Di kantor ({list.length}) {open ? '▾' : '▸'}
+        Online ({list.length}) {open ? '▾' : '▸'}
       </button>
       {open && (
         <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, fontSize: 14 }}>

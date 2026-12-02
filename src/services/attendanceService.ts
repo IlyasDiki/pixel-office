@@ -1,6 +1,6 @@
 import { supabase } from "../lib/supabase";
 import { hexToInt } from "../game/pixelArt";
-import type { AvatarLook, PresenceEntry, Room, Status, SeatRow } from "../types";
+import type { AvatarLook, LogRow, PresenceEntry, Room, Status, SeatRow } from "../types";
 
 export async function fetchRooms() {
     const { data, error } = await supabase
@@ -87,14 +87,10 @@ export async function checkIn(seatId: number) {
 }
 
 export async function checkOut() {
-    const uid = await currentUserId();
-    if (!uid) throw new Error("Belum login");
-    const { error } = await supabase
-        .from("attendance")
-        .update({ checked_out_at: new Date().toISOString() })
-        .eq("user_id", uid)
-        .is("checked_out_at", null);
-    if (error) throw error;
+  const uid = await currentUserId();
+  if (!uid) throw new Error('Belum login');
+  const { error } = await supabase.from('attendance').delete().eq('user_id', uid);
+  if (error) throw error;
 }
 
 export async function setStatus(status: Status) {
@@ -339,4 +335,82 @@ export async function saveMyLook(look: AvatarLook) {
     .select('id');
   if (error) throw error;
   if (!data || data.length === 0) throw new Error('Profil tidak ditemukan atau tidak diizinkan');
+}
+
+// Orang yang sedang WFH (sesi aktif tanpa kursi)
+export async function fetchWfh(): Promise<PresenceEntry[]> {
+  const { data, error } = await supabase
+    .from('attendance')
+    .select(
+      'user_id, status, checked_in_at, profiles(full_name, avatar_color, skin_color, hair_color, hair_style)'
+    )
+    .is('checked_out_at', null)
+    .is('seat_id', null)
+    .eq('status', 'wfh');
+  if (error) throw error;
+
+  return (data ?? []).map((row: any) => ({
+    userId: row.user_id,
+    name: row.profiles.full_name,
+    status: 'wfh' as Status,
+    seatLabel: 'WFH',
+    x: 0,
+    y: 0,
+    color: hexToInt(row.profiles.avatar_color, 0x4f46e5),
+    skin: hexToInt(row.profiles.skin_color, 0xffd7b0),
+    hair: hexToInt(row.profiles.hair_color, 0x3b2a20),
+    hairStyle: row.profiles.hair_style ?? 0,
+    checkedInAt: new Date(row.checked_in_at).toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+  }));
+}
+
+export async function checkInWfh() {
+  const uid = await currentUserId();
+  if (!uid) throw new Error('Belum login');
+  const { error } = await supabase
+    .from('attendance')
+    .insert({ user_id: uid, seat_id: null, status: 'wfh' });
+  if (error) throw error;
+}
+
+// Karyawan hanya mendapat barisnya sendiri; admin mendapat semua (diatur oleh RLS di database)
+export async function fetchHistory(opts: {
+  from: Date;
+  to: Date;
+  userId?: string;
+}): Promise<LogRow[]> {
+  let query = supabase
+    .from('attendance_log')
+    .select('id, user_id, room_name, seat_label, is_wfh, checked_in_at, checked_out_at, profiles(full_name)')
+    .gte('checked_in_at', opts.from.toISOString())
+    .lt('checked_in_at', opts.to.toISOString())
+    .order('checked_in_at', { ascending: false })
+    .limit(1000);
+  if (opts.userId) query = query.eq('user_id', opts.userId);
+
+  const { data, error } = await query;
+  if (error) throw error;
+
+  return (data ?? []).map((row: any) => ({
+    id: row.id,
+    userId: row.user_id,
+    name: row.profiles?.full_name ?? 'Tanpa nama',
+    room: row.room_name,
+    seat: row.seat_label,
+    isWfh: row.is_wfh,
+    checkedIn: row.checked_in_at,
+    checkedOut: row.checked_out_at,
+  }));
+}
+
+export async function fetchPeople(): Promise<{ id: string; name: string }[]> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, full_name')
+    .order('full_name');
+  if (error) throw error;
+  return (data ?? []).map((p: any) => ({ id: p.id, name: p.full_name }));
 }
