@@ -49,6 +49,7 @@ html, body {
 
 #game-container canvas {
     image-rendering: pixelated;
+    touch-action: none; /* cubit dan geser ditangani Phaser, bukan browser */
 }
 
 /* Panel yang diciutkan: hanya tampil sebagai tombol kecil */
@@ -63,4 +64,41 @@ html, body {
 .panel-status.collapsed {
     left: auto; right: 8px; bottom: 8px; width: auto;
     padding: 6px; border-radius: 10px;
+}
+
+.zoom-controls {
+    position: fixed;
+    left: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.zoom-controls button {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    font-size: 20px;
+    cursor: pointer;
+    background: #1f2233;
+    color: #ffffff;
+    border: 1px solid #444;
+}
+
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: 72px;
+    transform: translateX(-50%);
+    z-index: 60;
+    max-width: 90vw;
+    background: #facc15;
+    color: #111111;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-family: sans-serif;
+    font-size: 14px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }

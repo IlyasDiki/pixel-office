@@ -26,12 +26,17 @@ const STATUS_COLOR: Record<Status, number> = {
     wfh: 0x9ca3af,
 };
 
+const WORLD_W = 1024;
+const WORLD_H = 768;
+const MAX_FACTOR = 4; // zoom maksimum = 4x ukuran pas-layar
+
 const GRID = 8;
 const clamp = (v: number, min: number, max: number) =>
     Math.min(Math.max(v, min), max);
 const snap = (v: number) => Math.round(v / GRID) * GRID;
 
-type PointerLike = { worldX: number; worldY: number };
+type PointerLike = { x: number; y: number };
+type TapPointer = { x: number; y: number; downX: number; downY: number };
 
 interface DragState {
     seat: SeatRow;
@@ -50,6 +55,9 @@ export class Game extends Scene {
     private alive = true;
     private reqId = 0;
     private dragging: DragState | null = null;
+    private factor = 1; // 1 = pas layar
+    private panLast: { x: number; y: number } | null = null;
+    private pinchLast: number | null = null;
 
     constructor() {
         super("Game");
@@ -62,6 +70,22 @@ export class Game extends Scene {
         this.wfhBox = undefined;
         this.drawRoom();
 
+        this.factor = 1;
+        this.panLast = null;
+        this.pinchLast = null;
+
+        const cam = this.cameras.main;
+        cam.setBackgroundColor('#000000');
+        cam.setBounds(0, 0, WORLD_W, WORLD_H);
+        if (this.input.manager.pointersTotal < 3) this.input.addPointer(1); // dukung dua jari
+        this.applyZoom();
+
+        this.scale.on('resize', this.onResize);
+        this.input.on('pointerdown', this.onPointerDownGlobal);
+        this.input.on('wheel', this.onWheel);
+        EventBus.on('view:zoom', this.onZoomEvent);
+        EventBus.on('view:reset', this.onResetEvent);
+
         this.input.on("pointermove", this.onPointerMove);
         this.input.on("pointerup", this.onPointerUp);
         this.input.on("pointerupoutside", this.onPointerUp);
@@ -70,6 +94,9 @@ export class Game extends Scene {
         const cleanup = () => {
             this.alive = false;
             EventBus.off("presence:refresh", this.refresh);
+            this.scale.off('resize', this.onResize);
+            EventBus.off('view:zoom', this.onZoomEvent);
+            EventBus.off('view:reset', this.onResetEvent);
         };
         this.events.once("shutdown", cleanup);
         this.events.once("destroy", cleanup);
@@ -101,8 +128,75 @@ export class Game extends Scene {
     }
   };
 
+    private fitZoom() {
+        return Math.min(this.scale.width / WORLD_W, this.scale.height / WORLD_H);
+    }
+
+    // Koordinat layar (piksel canvas) -> koordinat dunia
+    private toWorld(sx: number, sy: number) {
+        const cam = this.cameras.main;
+        const halfW = this.scale.width / 2;
+        const halfH = this.scale.height / 2;
+        return {
+            x: cam.scrollX + halfW + (sx - halfW) / cam.zoom,
+            y: cam.scrollY + halfH + (sy - halfH) / cam.zoom,
+        };
+    }
+
+    // Atur zoom. (fx, fy) = titik layar yang dipertahankan (pusat cubitan atau kursor).
+    // Kosong = pusatkan ruangan.
+    private applyZoom(fx?: number, fy?: number) {
+        const cam = this.cameras.main;
+        const fit = this.fitZoom();
+        const next = clamp(fit * this.factor, fit, fit * MAX_FACTOR);
+
+        if (fx === undefined || fy === undefined) {
+            cam.setZoom(next);
+            cam.centerOn(WORLD_W / 2, WORLD_H / 2);
+            return;
+        }
+        const halfW = this.scale.width / 2;
+        const halfH = this.scale.height / 2;
+        const old = cam.zoom;
+        const wx = cam.scrollX + halfW + (fx - halfW) / old;
+        const wy = cam.scrollY + halfH + (fy - halfH) / old;
+        cam.setZoom(next);
+        cam.scrollX = wx - halfW - (fx - halfW) / next;
+        cam.scrollY = wy - halfH - (fy - halfH) / next;
+    }
+
+    private zoomBy(multiplier: number, fx?: number, fy?: number) {
+        this.factor = clamp(this.factor * multiplier, 1, MAX_FACTOR);
+        if (this.factor === 1) {
+            this.applyZoom(); // kembali pas layar: pusatkan
+            return;
+        }
+        this.applyZoom(fx ?? this.scale.width / 2, fy ?? this.scale.height / 2);
+    }
+
+    private onResize = () => {
+        if (this.factor === 1) this.applyZoom();
+        else this.applyZoom(this.scale.width / 2, this.scale.height / 2);
+    };
+
+    private onWheel = (pointer: PointerLike, _over: unknown, _dx: number, dy: number) => {
+        this.zoomBy(dy > 0 ? 0.9 : 1.1, pointer.x, pointer.y);
+    };
+
+    private onZoomEvent = (multiplier: number) => this.zoomBy(multiplier);
+
+    private onResetEvent = () => {
+        this.factor = 1;
+        this.applyZoom();
+    };
+
+    private onPointerDownGlobal = (pointer: PointerLike) => {
+        this.panLast = { x: pointer.x, y: pointer.y };
+    };
+
     private drawRoom() {
-    const { width, height } = this.scale;
+    const width = WORLD_W;
+    const height = WORLD_H;
 
     // Lantai kotak-kotak halus
     const floor = this.add.graphics();
@@ -139,7 +233,8 @@ export class Game extends Scene {
     this.wfhBox = undefined;
     if (list.length === 0) return;
 
-    const { width, height } = this.scale;
+    const width = WORLD_W;
+    const height = WORLD_H;
     const box = this.add.container(0, height - 64);
     box.add(this.add.rectangle(width / 2, 32, width, 64, 0x1f2233));
     box.add(this.add.rectangle(width / 2, 2, width, 4, 0x3b4262));
@@ -169,8 +264,11 @@ export class Game extends Scene {
         .setOrigin(0.5);
       const hit = this.add.rectangle(cx, 32, 100, 58, 0xffffff, 0.001);
       hit.setInteractive({ useHandCursor: true });
-      hit.on('pointerdown', () => {
-        if (!isEditMode()) EventBus.emit('avatar:clicked', p);
+      hit.on('pointerup', (pointer: TapPointer) => {
+        if (isEditMode()) return;
+        if (Math.hypot(pointer.x - pointer.downX, pointer.y - pointer.downY) < 10) {
+          EventBus.emit('avatar:clicked', p);
+        }
       });
       box.add([avatar, name, hit]);
     });
@@ -240,12 +338,17 @@ export class Game extends Scene {
       hit.on('pointerdown', (pointer: PointerLike) => {
         if (isEditMode()) {
           if (this.dragging) return;
+          const w = this.toWorld(pointer.x, pointer.y);
           this.dragging = {
             seat, box, moved: false, active: true,
-            dx: box.x - pointer.worldX,
-            dy: box.y - pointer.worldY,
+            dx: box.x - w.x,
+            dy: box.y - w.y,
           };
-        } else if (p) {
+        }
+      });
+      hit.on('pointerup', (pointer: TapPointer) => {
+        if (isEditMode() || !p) return;
+        if (Math.hypot(pointer.x - pointer.downX, pointer.y - pointer.downY) < 10) {
           EventBus.emit('avatar:clicked', p);
         }
       });
@@ -254,19 +357,46 @@ export class Game extends Scene {
     this.seatBoxes.push(box);
   }
 
-    private onPointerMove = (pointer: PointerLike) => {
+    private onPointerMove = (pointer: PointerLike & { isDown: boolean }) => {
+        // 1) Cubit dua jari: zoom
+        const p1 = this.input.pointer1;
+        const p2 = this.input.pointer2;
+        if (p1 && p2 && p1.isDown && p2.isDown) {
+            const dist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+            if (this.pinchLast !== null && this.pinchLast > 0) {
+                this.zoomBy(dist / this.pinchLast, (p1.x + p2.x) / 2, (p1.y + p2.y) / 2);
+            }
+            this.pinchLast = dist;
+            this.panLast = null;
+            return;
+        }
+        this.pinchLast = null;
+
+        // 2) Menyeret meja (mode edit)
         const d = this.dragging;
-        if (!d || !d.active) return;
-        const { width, height } = this.scale;
-        const x = snap(clamp(pointer.worldX + d.dx, 80, width - 80));
-        const y = snap(clamp(pointer.worldY + d.dy, 144, height - 120));
-        if (x !== d.box.x || y !== d.box.y) {
-            d.box.setPosition(x, y);
-            d.moved = true;
+        if (d && d.active) {
+            const w = this.toWorld(pointer.x, pointer.y);
+            const x = snap(clamp(w.x + d.dx, 80, WORLD_W - 80));
+            const y = snap(clamp(w.y + d.dy, 144, WORLD_H - 120));
+            if (x !== d.box.x || y !== d.box.y) {
+                d.box.setPosition(x, y);
+                d.moved = true;
+            }
+            return;
+        }
+
+        // 3) Geser tampilan dengan satu jari (berguna saat diperbesar)
+        if (pointer.isDown && this.panLast) {
+            const cam = this.cameras.main;
+            cam.scrollX -= (pointer.x - this.panLast.x) / cam.zoom;
+            cam.scrollY -= (pointer.y - this.panLast.y) / cam.zoom;
+            this.panLast = { x: pointer.x, y: pointer.y };
         }
     };
 
     private onPointerUp = async () => {
+        this.panLast = null;
+        this.pinchLast = null;
         const d = this.dragging;
         if (!d || !d.active) return;
         d.active = false;
@@ -290,16 +420,6 @@ export class Game extends Scene {
     };
 
     private flash(message: string) {
-        const t = this.add
-            .text(this.scale.width / 2, this.scale.height - 24, message, {
-                fontFamily: "monospace",
-                fontSize: "16px",
-                color: "#111111",
-                backgroundColor: "#facc15",
-                padding: { x: 10, y: 6 },
-            })
-            .setOrigin(0.5)
-            .setDepth(100);
-        this.time.delayedCall(1500, () => t.destroy());
+        EventBus.emit('toast', message);
     }
 }

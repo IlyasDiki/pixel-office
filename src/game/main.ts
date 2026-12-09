@@ -5,13 +5,13 @@ import { AUTO, Game, Scale, Types } from 'phaser';
 // https://docs.phaser.io/api-documentation/typedef/types-core#gameconfig
 const config: Types.Core.GameConfig = {
     type: AUTO,
-    width: 1024,
-    height: 768,
     parent: 'game-container',
-    backgroundColor: '#028af8',
+    backgroundColor: '#000000',
     scale: {
-        mode: Scale.FIT,
-        autoCenter: Scale.CENTER_BOTH,
+        mode: Scale.RESIZE,
+        width: '100%',
+        height: '100%',
+        autoCenter: Scale.NO_CENTER,
     },
     scene: [
         MainGame

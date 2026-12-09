@@ -10,6 +10,8 @@ import OfficeControls from './components/OfficeControls';
 import EditorPanel from './components/EditorPanel';
 import AvatarEditor from './components/AvatarEditor';
 import HistoryPanel from './components/HistoryPanel';
+import ZoomControls from './components/ZoomControls';
+import Toast from './components/Toast';
 import { useAuth } from './hooks/useAuth';
 import { useRealtimePresence } from './hooks/useRealtimePresence';
 import { fetchIsAdmin, fetchRooms } from './services/attendanceService';
@@ -141,6 +143,8 @@ function App() {
     return (
         <div id="app">
             <PhaserGame ref={phaserRef} />
+            <ZoomControls />
+            <Toast />
             <OfficeControls
                 email={session.user.email ?? ''}
                 rooms={rooms}
