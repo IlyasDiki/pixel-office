@@ -140,3 +140,134 @@ export function createDeskGraphics(scene: Scene): GameObjects.Graphics {
 
   return g;
 }
+
+type PxFn = (x: number, y: number, w: number, h: number, color: number) => void;
+
+export interface DecorDef {
+  label: string;
+  w: number; // lebar dalam piksel seni
+  h: number; // tinggi dalam piksel seni
+  wall?: boolean; // benda dinding: digambar di belakang semuanya
+  flat?: boolean; // benda lantai datar (karpet): digambar di bawah semuanya
+  draw: (px: PxFn) => void;
+}
+
+// Urutan kunci = urutan di palet editor. Kunci harus sama dengan constraint di tabel decor.
+export const DECOR: Record<string, DecorDef> = {
+  plant: {
+    label: 'Tanaman', w: 10, h: 16,
+    draw: (px) => {
+      px(3, 0, 4, 2, 0x22c55e);
+      px(1, 2, 8, 3, 0x16a34a);
+      px(0, 4, 10, 3, 0x22c55e);
+      px(2, 7, 6, 2, 0x15803d);
+      px(4, 9, 2, 3, 0x166534);
+      px(2, 11, 6, 1, 0xb45309);
+      px(3, 12, 4, 4, 0x92400e);
+      px(3, 12, 1, 4, 0xb45309);
+    },
+  },
+  sofa: {
+    label: 'Sofa', w: 30, h: 14,
+    draw: (px) => {
+      px(2, 0, 26, 7, 0x7c3aed);
+      px(2, 0, 26, 1, 0x8b5cf6);
+      px(0, 4, 5, 8, 0x6d28d9);
+      px(25, 4, 5, 8, 0x6d28d9);
+      px(5, 7, 20, 4, 0x8b5cf6);
+      px(5, 7, 20, 1, 0xa78bfa);
+      px(1, 12, 2, 2, 0x4c1d95);
+      px(27, 12, 2, 2, 0x4c1d95);
+    },
+  },
+  rug: {
+    label: 'Karpet', w: 36, h: 16, flat: true,
+    draw: (px) => {
+      px(0, 2, 36, 12, 0xb91c1c);
+      px(1, 3, 34, 1, 0xfde68a);
+      px(1, 12, 34, 1, 0xfde68a);
+      px(1, 3, 1, 10, 0xfde68a);
+      px(34, 3, 1, 10, 0xfde68a);
+      px(3, 5, 30, 6, 0x991b1b);
+      px(16, 7, 4, 2, 0xfde68a);
+    },
+  },
+  bookshelf: {
+    label: 'Rak buku', w: 16, h: 24,
+    draw: (px) => {
+      px(0, 0, 16, 24, 0x5b3a22);
+      px(1, 1, 14, 22, 0x7a5232);
+      const colors = [0xef4444, 0x3b82f6, 0x22c55e, 0xf59e0b, 0xa855f7];
+      for (let r = 0; r < 3; r++) {
+        let x = 2;
+        colors.forEach((c, i) => {
+          const w = 2 + ((i + r) % 2);
+          px(x, 1 + r * 7 + (i % 2), w, 6 - (i % 2), c);
+          x += w;
+        });
+        px(1, 7 + r * 7, 14, 1, 0x5b3a22);
+      }
+    },
+  },
+  coffee: {
+    label: 'Mesin kopi', w: 10, h: 18,
+    draw: (px) => {
+      px(0, 8, 10, 10, 0x6b7280);
+      px(0, 8, 10, 1, 0x9ca3af);
+      px(1, 0, 8, 8, 0x374151);
+      px(2, 1, 6, 3, 0x111827);
+      px(3, 2, 2, 1, 0x22c55e);
+      px(3, 5, 4, 3, 0xf3f4f6);
+      px(4, 11, 2, 5, 0x4b5563);
+    },
+  },
+  whiteboard: {
+    label: 'Papan tulis', w: 24, h: 16, wall: true,
+    draw: (px) => {
+      px(0, 0, 24, 14, 0x9ca3af);
+      px(1, 1, 22, 12, 0xf9fafb);
+      px(3, 3, 9, 1, 0x3b82f6);
+      px(3, 5, 14, 1, 0xef4444);
+      px(3, 7, 7, 1, 0x22c55e);
+      px(14, 8, 6, 3, 0xfde68a);
+      px(2, 14, 20, 2, 0x6b7280);
+      px(5, 14, 3, 1, 0xef4444);
+      px(9, 14, 3, 1, 0x3b82f6);
+    },
+  },
+  window: {
+    label: 'Jendela', w: 18, h: 14, wall: true,
+    draw: (px) => {
+      px(0, 0, 18, 14, 0x5b3a22);
+      px(1, 1, 16, 12, 0x7dd3fc);
+      px(1, 1, 16, 4, 0x38bdf8);
+      px(8, 1, 2, 12, 0x5b3a22);
+      px(1, 6, 16, 2, 0x5b3a22);
+      px(3, 3, 3, 1, 0xffffff);
+    },
+  },
+  door: {
+    label: 'Pintu', w: 12, h: 22, wall: true,
+    draw: (px) => {
+      px(0, 0, 12, 22, 0x5b3a22);
+      px(1, 1, 10, 21, 0x92400e);
+      px(2, 2, 8, 8, 0xa16207);
+      px(2, 12, 8, 8, 0xa16207);
+      px(8, 11, 2, 2, 0xfacc15);
+    },
+  },
+};
+
+export const DECOR_KINDS = Object.keys(DECOR);
+
+export function createDecorGraphics(scene: Scene, kind: string, flip = false): GameObjects.Graphics {
+  const def = DECOR[kind];
+  const g = scene.add.graphics();
+  if (!def) return g;
+  def.draw((x, y, w, h, color) => {
+    const fx = flip ? def.w - x - w : x; // cermin horizontal
+    g.fillStyle(color, 1);
+    g.fillRect(fx * PIXEL, y * PIXEL, w * PIXEL, h * PIXEL);
+  });
+  return g;
+}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { IRefPhaserGame, PhaserGame } from './PhaserGame';
 import { EventBus } from './game/EventBus';
-import { setEditMode, setRoom, setSelectedSeatId } from './game/roomState';
+import { setEditMode, setRoom, setSelectedDecorId, setSelectedSeatId } from './game/roomState';
 import StatusPanel from './components/StatusPanel';
 import PresenceList from './components/PresenceList';
 import LoginPage from './components/LoginPage';
@@ -54,7 +54,9 @@ function App() {
         setRoomId(target.id);
         if (roomChanged) {
             setSelectedSeatId(null);
+            setSelectedDecorId(null);
             EventBus.emit('seat:selected', null);
+            EventBus.emit('decor:selected', null);
         }
         EventBus.emit('presence:refresh');
     }, []);
@@ -115,7 +117,9 @@ function App() {
         setRoomId(id);
         setSelected(null);
         setSelectedSeatId(null);
+        setSelectedDecorId(null);
         EventBus.emit('seat:selected', null);
+        EventBus.emit('decor:selected', null);
         EventBus.emit('presence:refresh');
     };
 
@@ -125,7 +129,9 @@ function App() {
         setEditMode(next);
         setSelected(null);
         setSelectedSeatId(null);
+        setSelectedDecorId(null);
         EventBus.emit('seat:selected', null);
+        EventBus.emit('decor:selected', null);
         EventBus.emit('presence:refresh');
     };
 

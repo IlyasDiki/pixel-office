@@ -43,3 +43,11 @@ export interface LogRow {
     checkedIn: string; // ISO
     checkedOut: string; // ISO
 }
+
+export interface DecorRow {
+    id: number;
+    kind: string;
+    x: number;
+    y: number;
+    flip: boolean;
+}

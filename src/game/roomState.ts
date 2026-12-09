@@ -18,3 +18,10 @@ export const getSelectedSeatId = () => selectedSeatId;
 export const setSelectedSeatId = (id: number | null) => {
     selectedSeatId = id;
 };
+
+let selectedDecorId: number | null = null;
+
+export const getSelectedDecorId = () => selectedDecorId;
+export const setSelectedDecorId = (id: number | null) => {
+    selectedDecorId = id;
+};

@@ -1,6 +1,6 @@
 import { supabase } from "../lib/supabase";
 import { hexToInt } from "../game/pixelArt";
-import type { AvatarLook, LogRow, PresenceEntry, Room, Status, SeatRow } from "../types";
+import type { AvatarLook, DecorRow, LogRow, PresenceEntry, Room, Status, SeatRow } from "../types";
 
 export async function fetchRooms() {
     const { data, error } = await supabase
@@ -418,4 +418,56 @@ export async function fetchPeople(): Promise<{ id: string; name: string }[]> {
 export async function sendEmote(emote: string) {
   const { error } = await supabase.rpc('send_emote', { p_emote: emote });
   if (error) throw error;
+}
+
+export async function fetchDecor(roomId: number): Promise<DecorRow[]> {
+  const { data, error } = await supabase
+    .from('decor')
+    .select('id, kind, x, y, flip')
+    .eq('room_id', roomId)
+    .order('id');
+  if (error) throw error;
+  return (data ?? []) as DecorRow[];
+}
+
+const WALL_KINDS = ['window', 'whiteboard', 'door'];
+
+export async function addDecor(roomId: number, kind: string): Promise<DecorRow> {
+  const { count, error: e1 } = await supabase
+    .from('decor')
+    .select('id', { count: 'exact', head: true })
+    .eq('room_id', roomId);
+  if (e1) throw e1;
+  const n = count ?? 0;
+  if (n >= 80) throw new Error('Batas dekorasi per ruangan: 80');
+
+  const wall = WALL_KINDS.includes(kind);
+  const x = 192 + (n % 6) * 128;
+  const y = wall ? 80 : 400;
+
+  const { data, error } = await supabase
+    .from('decor')
+    .insert({ room_id: roomId, kind, x, y })
+    .select('id, kind, x, y, flip')
+    .single();
+  if (error) throw error;
+  return data as DecorRow;
+}
+
+export async function updateDecorPosition(id: number, x: number, y: number) {
+  const { data, error } = await supabase.from('decor').update({ x, y }).eq('id', id).select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('Tidak diizinkan atau benda tidak ditemukan');
+}
+
+export async function setDecorFlip(id: number, flip: boolean) {
+  const { data, error } = await supabase.from('decor').update({ flip }).eq('id', id).select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('Tidak diizinkan atau benda tidak ditemukan');
+}
+
+export async function deleteDecor(id: number) {
+  const { data, error } = await supabase.from('decor').delete().eq('id', id).select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('Tidak diizinkan atau benda tidak ditemukan');
 }

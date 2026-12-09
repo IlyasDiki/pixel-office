@@ -2,20 +2,24 @@ import { GameObjects, Scene } from "phaser";
 import { EventBus } from "../EventBus";
 import {
     getRoom,
+    getSelectedDecorId,
     getSelectedSeatId,
     isEditMode,
+    setSelectedDecorId,
     setSelectedSeatId,
 } from "../roomState";
 import {
+    fetchDecor,
     fetchPresence,
     fetchSeats,
     fetchWfh,
+    updateDecorPosition,
     updateSeatPosition,
 } from "../../services/attendanceService";
-import type { PresenceEntry, SeatRow, Status } from "../../types";
+import type { DecorRow, PresenceEntry, SeatRow, Status } from "../../types";
 import {
-  AVATAR_H, AVATAR_W, DESK_W, PIXEL,
-  createAvatarGraphics, createDeskGraphics,
+  AVATAR_H, AVATAR_W, DECOR, DESK_W, PIXEL,
+  createAvatarGraphics, createDecorGraphics, createDeskGraphics,
 } from '../pixelArt';
 import { EMOTES } from '../emotes';
 
@@ -31,6 +35,11 @@ const WORLD_W = 1024;
 const WORLD_H = 768;
 const MAX_FACTOR = 4; // zoom maksimum = 4x ukuran pas-layar
 
+const DEPTH_FLOOR = -1000;
+const DEPTH_WALL = -900; // benda dinding (jendela, papan tulis, pintu)
+const DEPTH_RUG = -500; // karpet
+const DEPTH_UI = 5000; // judul, petunjuk, jalur WFH, gelembung emote
+
 const GRID = 8;
 const clamp = (v: number, min: number, max: number) =>
     Math.min(Math.max(v, min), max);
@@ -40,7 +49,10 @@ type PointerLike = { x: number; y: number };
 type TapPointer = { x: number; y: number; downX: number; downY: number };
 
 interface DragState {
-    seat: SeatRow;
+    kind: 'seat' | 'decor';
+    id: number;
+    seat?: SeatRow;
+    decor?: DecorRow;
     box: GameObjects.Container;
     dx: number;
     dy: number;
@@ -50,6 +62,7 @@ interface DragState {
 
 export class Game extends Scene {
     private seatBoxes: GameObjects.Container[] = [];
+    private decorBoxes: GameObjects.Container[] = [];
     private wfhBox?: GameObjects.Container;
     private titleText?: GameObjects.Text;
     private hintText?: GameObjects.Text;
@@ -70,6 +83,7 @@ export class Game extends Scene {
         this.alive = true;
         this.dragging = null;
         this.seatBoxes = [];
+        this.decorBoxes = [];
         this.wfhBox = undefined;
         this.userPos = new Map();
         this.bubbles = new Map();
@@ -118,17 +132,20 @@ export class Game extends Scene {
     if (this.dragging) return; // jangan gambar ulang saat sedang menyeret/menyimpan
     const id = ++this.reqId;
     try {
-      const [seats, list, wfh] = await Promise.all([
+      const [seats, list, wfh, decor] = await Promise.all([
         fetchSeats(room.id),
         fetchPresence(room.id),
         fetchWfh(),
+        fetchDecor(room.id),
       ]);
       if (!this.alive || id !== this.reqId || this.dragging) return;
       this.titleText?.setText(room.name);
       this.hintText?.setText(isEditMode() ? 'MODE EDIT: seret meja untuk memindahkan' : '');
       this.redraw(seats, list);
+      this.drawDecor(decor);
       this.drawWfh(wfh);
       EventBus.emit('seats:updated', seats);
+      EventBus.emit('decor:updated', decor);
       EventBus.emit('presence:updated', [...list, ...wfh]);
     } catch (err) {
       console.error('Gagal ambil data ruangan:', err);
@@ -206,7 +223,7 @@ export class Game extends Scene {
     const height = WORLD_H;
 
     // Lantai kotak-kotak halus
-    const floor = this.add.graphics();
+    const floor = this.add.graphics().setDepth(DEPTH_FLOOR);
     for (let y = 0; y < height; y += 32) {
       for (let x = 0; x < width; x += 32) {
         floor.fillStyle(((x + y) / 32) % 2 === 0 ? 0x2f3349 : 0x2b2f44, 1);
@@ -215,15 +232,16 @@ export class Game extends Scene {
     }
 
     // Dinding atas dengan list di bawahnya
-    this.add.rectangle(width / 2, 40, width, 80, 0x1f2233);
-    this.add.rectangle(width / 2, 82, width, 4, 0x3b4262);
+    this.add.rectangle(width / 2, 40, width, 80, 0x1f2233).setDepth(DEPTH_FLOOR + 50);
+    this.add.rectangle(width / 2, 82, width, 4, 0x3b4262).setDepth(DEPTH_FLOOR + 50);
 
     this.titleText = this.add.text(24, 28, '', {
       fontFamily: 'monospace', fontSize: '24px', color: '#ffffff',
-    });
+    }).setDepth(DEPTH_UI);
     this.hintText = this.add
       .text(width - 24, 32, '', { fontFamily: 'monospace', fontSize: '16px', color: '#facc15' })
-      .setOrigin(1, 0);
+      .setOrigin(1, 0)
+      .setDepth(DEPTH_UI);
   }
 
     private redraw(seats: SeatRow[], presence: PresenceEntry[]) {
@@ -235,6 +253,46 @@ export class Game extends Scene {
         seats.forEach((s) => this.drawSeat(s, byLabel.get(s.label)));
     }
 
+  private drawDecor(list: DecorRow[]) {
+    this.decorBoxes.forEach((b) => b.destroy());
+    this.decorBoxes = [];
+    const editing = isEditMode();
+    const selectedId = getSelectedDecorId();
+
+    list.forEach((d) => {
+      const def = DECOR[d.kind];
+      if (!def) return;
+      const w = def.w * PIXEL;
+      const h = def.h * PIXEL;
+
+      const box = this.add.container(d.x, d.y);
+      const g = createDecorGraphics(this, d.kind, d.flip);
+      g.setPosition(-w / 2, -h);
+      box.add(g);
+      box.setDepth(def.flat ? DEPTH_RUG : def.wall ? DEPTH_WALL : d.y);
+
+      if (editing) {
+        const sel = selectedId === d.id;
+        box.add(
+          this.add.rectangle(0, -h / 2, w + 8, h + 8).setStrokeStyle(sel ? 4 : 2, sel ? 0x38bdf8 : 0xfacc15)
+        );
+        const hit = this.add.rectangle(0, -h / 2, w + 8, h + 8, 0xffffff, 0.001);
+        box.add(hit);
+        hit.setInteractive({ useHandCursor: true });
+        hit.on('pointerdown', (pointer: PointerLike) => {
+          if (this.dragging) return;
+          const wp = this.toWorld(pointer.x, pointer.y);
+          this.dragging = {
+            kind: 'decor', id: d.id, decor: d, box, moved: false, active: true,
+            dx: box.x - wp.x,
+            dy: box.y - wp.y,
+          };
+        });
+      }
+      this.decorBoxes.push(box);
+    });
+  }
+
   // Jalur WFH di bagian bawah ruangan: kepala dan bahu orang yang bekerja dari rumah
   private drawWfh(list: PresenceEntry[]) {
     this.wfhBox?.destroy();
@@ -243,7 +301,7 @@ export class Game extends Scene {
 
     const width = WORLD_W;
     const height = WORLD_H;
-    const box = this.add.container(0, height - 64);
+    const box = this.add.container(0, height - 64).setDepth(DEPTH_UI - 100);
     box.add(this.add.rectangle(width / 2, 32, width, 64, 0x1f2233));
     box.add(this.add.rectangle(width / 2, 2, width, 4, 0x3b4262));
     box.add(
@@ -297,7 +355,7 @@ export class Game extends Scene {
     private drawSeat(seat: SeatRow, p?: PresenceEntry) {
     const editing = isEditMode();
     const style = { fontFamily: 'monospace', fontSize: '16px', color: '#ffffff' };
-    const box = this.add.container(seat.x, seat.y);
+    const box = this.add.container(seat.x, seat.y).setDepth(seat.y + 55);
 
     // Avatar digambar lebih dulu; meja menutupi bagian bawahnya (kesan duduk)
     let avatar: GameObjects.Graphics | undefined;
@@ -350,7 +408,7 @@ export class Game extends Scene {
           if (this.dragging) return;
           const w = this.toWorld(pointer.x, pointer.y);
           this.dragging = {
-            seat, box, moved: false, active: true,
+            kind: 'seat', id: seat.id, seat, box, moved: false, active: true,
             dx: box.x - w.x,
             dy: box.y - w.y,
           };
@@ -386,8 +444,9 @@ export class Game extends Scene {
         const d = this.dragging;
         if (d && d.active) {
             const w = this.toWorld(pointer.x, pointer.y);
-            const x = snap(clamp(w.x + d.dx, 80, WORLD_W - 80));
-            const y = snap(clamp(w.y + d.dy, 144, WORLD_H - 120));
+            const isSeat = d.kind === 'seat';
+            const x = snap(clamp(w.x + d.dx, isSeat ? 80 : 24, WORLD_W - (isSeat ? 80 : 24)));
+            const y = snap(clamp(w.y + d.dy, isSeat ? 144 : 40, isSeat ? WORLD_H - 120 : WORLD_H - 70));
             if (x !== d.box.x || y !== d.box.y) {
                 d.box.setPosition(x, y);
                 d.moved = true;
@@ -411,18 +470,26 @@ export class Game extends Scene {
         if (!d || !d.active) return;
         d.active = false;
 
-        // Pilih kursi ini (juga setelah digeser) supaya panel edit menampilkannya
-        setSelectedSeatId(d.seat.id);
-        EventBus.emit("seat:selected", { ...d.seat, x: d.box.x, y: d.box.y });
+        if (d.kind === 'seat' && d.seat) {
+            setSelectedSeatId(d.seat.id);
+            setSelectedDecorId(null);
+            EventBus.emit('seat:selected', { ...d.seat, x: d.box.x, y: d.box.y });
+            EventBus.emit('decor:selected', null);
+        } else if (d.decor) {
+            setSelectedDecorId(d.decor.id);
+            setSelectedSeatId(null);
+            EventBus.emit('decor:selected', { ...d.decor, x: d.box.x, y: d.box.y });
+            EventBus.emit('seat:selected', null);
+        }
 
         if (d.moved) {
             try {
-                await updateSeatPosition(d.seat.id, d.box.x, d.box.y);
-                if (this.alive) this.flash("Posisi tersimpan");
+                if (d.kind === 'seat') await updateSeatPosition(d.id, d.box.x, d.box.y);
+                else await updateDecorPosition(d.id, d.box.x, d.box.y);
+                if (this.alive) this.flash('Posisi tersimpan');
             } catch (err) {
-                console.error("Gagal menyimpan posisi kursi:", err);
-                if (this.alive)
-                    this.flash("Gagal menyimpan (hanya admin yang boleh)");
+                console.error('Gagal menyimpan posisi:', err);
+                if (this.alive) this.flash('Gagal menyimpan (hanya admin yang boleh)');
             }
         }
         this.dragging = null;
@@ -441,7 +508,7 @@ export class Game extends Scene {
 
         this.bubbles.get(uid)?.destroy();
 
-        const bubble = this.add.container(pos.x + 10, pos.y - 96).setDepth(50);
+        const bubble = this.add.container(pos.x + 10, pos.y - 96).setDepth(DEPTH_UI - 200);
         bubble.add([
             this.add.rectangle(0, 0, 52, 42, 0xffffff).setStrokeStyle(3, 0x1f2233),
             this.add.rectangle(-8, 23, 10, 8, 0xffffff), // ekor gelembung
