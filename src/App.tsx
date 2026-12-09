@@ -12,8 +12,10 @@ import AvatarEditor from './components/AvatarEditor';
 import HistoryPanel from './components/HistoryPanel';
 import ZoomControls from './components/ZoomControls';
 import Toast from './components/Toast';
+import EmoteBar from './components/EmoteBar';
 import { useAuth } from './hooks/useAuth';
 import { useRealtimePresence } from './hooks/useRealtimePresence';
+import { useEmotes } from './hooks/useEmotes';
 import { fetchIsAdmin, fetchRooms } from './services/attendanceService';
 import type { PresenceEntry, Room } from './types';
 
@@ -31,6 +33,7 @@ function App() {
     const roomIdRef = useRef<number | null>(null);
 
     useRealtimePresence(!!session);
+    useEmotes(!!session);
 
     useEffect(() => {
         roomIdRef.current = roomId;
@@ -144,6 +147,7 @@ function App() {
         <div id="app">
             <PhaserGame ref={phaserRef} />
             <ZoomControls />
+            <EmoteBar userId={session.user.id} />
             <Toast />
             <OfficeControls
                 email={session.user.email ?? ''}

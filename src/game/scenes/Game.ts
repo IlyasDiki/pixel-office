@@ -17,6 +17,7 @@ import {
   AVATAR_H, AVATAR_W, DESK_W, PIXEL,
   createAvatarGraphics, createDeskGraphics,
 } from '../pixelArt';
+import { EMOTES } from '../emotes';
 
 const STATUS_COLOR: Record<Status, number> = {
     at_desk: 0x22c55e,
@@ -58,6 +59,8 @@ export class Game extends Scene {
     private factor = 1; // 1 = pas layar
     private panLast: { x: number; y: number } | null = null;
     private pinchLast: number | null = null;
+    private userPos = new Map<string, { x: number; y: number }>();
+    private bubbles = new Map<string, GameObjects.Container>();
 
     constructor() {
         super("Game");
@@ -68,6 +71,8 @@ export class Game extends Scene {
         this.dragging = null;
         this.seatBoxes = [];
         this.wfhBox = undefined;
+        this.userPos = new Map();
+        this.bubbles = new Map();
         this.drawRoom();
 
         this.factor = 1;
@@ -91,9 +96,11 @@ export class Game extends Scene {
         this.input.on("pointerupoutside", this.onPointerUp);
 
         EventBus.on("presence:refresh", this.refresh);
+        EventBus.on("emote:received", this.onEmote);
         const cleanup = () => {
             this.alive = false;
             EventBus.off("presence:refresh", this.refresh);
+            EventBus.off("emote:received", this.onEmote);
             this.scale.off('resize', this.onResize);
             EventBus.off('view:zoom', this.onZoomEvent);
             EventBus.off('view:reset', this.onResetEvent);
@@ -220,6 +227,7 @@ export class Game extends Scene {
   }
 
     private redraw(seats: SeatRow[], presence: PresenceEntry[]) {
+        this.userPos.clear();
         this.seatBoxes.forEach((b) => b.destroy());
         this.seatBoxes = [];
         // label kursi unik di dalam satu ruangan, jadi aman dipakai sebagai kunci
@@ -271,6 +279,7 @@ export class Game extends Scene {
         }
       });
       box.add([avatar, name, hit]);
+      this.userPos.set(p.userId, { x: cx, y: WORLD_H - 64 + 4 });
     });
 
     if (list.length > MAX) {
@@ -301,6 +310,7 @@ export class Game extends Scene {
       });
       avatar.setPosition(-(AVATAR_W * PIXEL) / 2, 33 - AVATAR_H * PIXEL);
       box.add(avatar);
+      this.userPos.set(p.userId, { x: seat.x, y: seat.y });
     }
 
     const desk = createDeskGraphics(this);
@@ -422,4 +432,27 @@ export class Game extends Scene {
     private flash(message: string) {
         EventBus.emit('toast', message);
     }
+
+    private onEmote = (payload: { userId?: string; emote?: string }) => {
+        const uid = payload?.userId;
+        const icon = payload?.emote ? EMOTES[payload.emote] : undefined;
+        const pos = uid ? this.userPos.get(uid) : undefined;
+        if (!uid || !icon || !pos) return; // pengirim tidak ada di ruangan yang sedang dilihat
+
+        this.bubbles.get(uid)?.destroy();
+
+        const bubble = this.add.container(pos.x + 10, pos.y - 96).setDepth(50);
+        bubble.add([
+            this.add.rectangle(0, 0, 52, 42, 0xffffff).setStrokeStyle(3, 0x1f2233),
+            this.add.rectangle(-8, 23, 10, 8, 0xffffff), // ekor gelembung
+            this.add.text(0, 0, icon, { fontFamily: 'sans-serif', fontSize: '24px' }).setOrigin(0.5),
+        ]);
+        this.bubbles.set(uid, bubble);
+
+        this.tweens.add({ targets: bubble, y: bubble.y - 16, duration: 2800, ease: 'Sine.easeOut' });
+        this.time.delayedCall(3000, () => {
+            bubble.destroy();
+            if (this.bubbles.get(uid) === bubble) this.bubbles.delete(uid);
+        });
+    };
 }

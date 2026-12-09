@@ -102,3 +102,27 @@ html, body {
     font-size: 14px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
+
+.emote-bar {
+    position: fixed;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.emote-bar button {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    font-size: 22px;
+    cursor: pointer;
+    background: #1f2233;
+    border: 1px solid #444;
+}
+.emote-bar button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}

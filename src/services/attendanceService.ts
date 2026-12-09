@@ -414,3 +414,8 @@ export async function fetchPeople(): Promise<{ id: string; name: string }[]> {
   if (error) throw error;
   return (data ?? []).map((p: any) => ({ id: p.id, name: p.full_name }));
 }
+
+export async function sendEmote(emote: string) {
+  const { error } = await supabase.rpc('send_emote', { p_emote: emote });
+  if (error) throw error;
+}
