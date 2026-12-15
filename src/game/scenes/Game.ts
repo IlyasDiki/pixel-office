@@ -33,6 +33,7 @@ const STATUS_COLOR: Record<Status, number> = {
 
 const WORLD_W = 1024;
 const WORLD_H = 768;
+const MARGIN = 640; // lebar pola lantai di sekeliling ruangan
 const MAX_FACTOR = 4; // zoom maksimum = 4x ukuran pas-layar
 
 const DEPTH_FLOOR = -1000;
@@ -95,7 +96,7 @@ export class Game extends Scene {
 
         const cam = this.cameras.main;
         cam.setBackgroundColor('#000000');
-        cam.setBounds(0, 0, WORLD_W, WORLD_H);
+        cam.setBounds(-MARGIN, -MARGIN, WORLD_W + MARGIN * 2, WORLD_H + MARGIN * 2);
         if (this.input.manager.pointersTotal < 3) this.input.addPointer(1); // dukung dua jari
         this.applyZoom();
 
@@ -219,27 +220,33 @@ export class Game extends Scene {
     };
 
     private drawRoom() {
-    const width = WORLD_W;
-    const height = WORLD_H;
+    const BIG = 4000; // lapisan latar yang sangat luas
 
-    // Lantai kotak-kotak halus
-    const floor = this.add.graphics().setDepth(DEPTH_FLOOR);
-    for (let y = 0; y < height; y += 32) {
-      for (let x = 0; x < width; x += 32) {
-        floor.fillStyle(((x + y) / 32) % 2 === 0 ? 0x2f3349 : 0x2b2f44, 1);
-        floor.fillRect(x, y, 32, 32);
+    // Warna dasar lantai membentang sangat jauh ke segala arah
+    this.add
+      .rectangle(WORLD_W / 2, WORLD_H / 2, BIG * 2, BIG * 2, 0x2f3349)
+      .setDepth(DEPTH_FLOOR);
+
+    // Pola kotak-kotak halus di sekeliling ruangan (hanya kotak gelapnya yang digambar)
+    const pattern = this.add.graphics().setDepth(DEPTH_FLOOR + 1);
+    pattern.fillStyle(0x2b2f44, 1);
+    for (let y = -MARGIN; y < WORLD_H + MARGIN; y += 32) {
+      for (let x = -MARGIN; x < WORLD_W + MARGIN; x += 32) {
+        if (Math.abs(((x + y) / 32) % 2) === 1) pattern.fillRect(x, y, 32, 32);
       }
     }
 
-    // Dinding atas dengan list di bawahnya
-    this.add.rectangle(width / 2, 40, width, 80, 0x1f2233).setDepth(DEPTH_FLOOR + 50);
-    this.add.rectangle(width / 2, 82, width, 4, 0x3b4262).setDepth(DEPTH_FLOOR + 50);
+    // Dinding: pita lebar di atas ruangan yang meluas ke atas tanpa batas, dengan list di bawahnya
+    this.add
+      .rectangle(WORLD_W / 2, 80 - BIG / 2, BIG * 2, BIG, 0x1f2233)
+      .setDepth(DEPTH_FLOOR + 50);
+    this.add.rectangle(WORLD_W / 2, 82, BIG * 2, 4, 0x3b4262).setDepth(DEPTH_FLOOR + 51);
 
-    this.titleText = this.add.text(24, 28, '', {
-      fontFamily: 'monospace', fontSize: '24px', color: '#ffffff',
-    }).setDepth(DEPTH_UI);
+    this.titleText = this.add
+      .text(24, 28, '', { fontFamily: 'monospace', fontSize: '24px', color: '#ffffff' })
+      .setDepth(DEPTH_UI);
     this.hintText = this.add
-      .text(width - 24, 32, '', { fontFamily: 'monospace', fontSize: '16px', color: '#facc15' })
+      .text(WORLD_W - 24, 32, '', { fontFamily: 'monospace', fontSize: '16px', color: '#facc15' })
       .setOrigin(1, 0)
       .setDepth(DEPTH_UI);
   }
