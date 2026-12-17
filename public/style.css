@@ -126,3 +126,48 @@ html, body {
     opacity: 0.5;
     cursor: not-allowed;
 }
+/* Menu kontrol: tidak pernah lebih tinggi dari layar, dan bisa digulir */
+.panel-controls {
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* Baris atas menu (email + tombol ✕) tetap terlihat saat menggulir */
+.panel-controls:not(.collapsed) > div:first-child {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #1f2233;
+    padding-bottom: 4px;
+}
+
+/* HP tegak: menu selebar layar, tapi tidak menutupi seluruh layar */
+@media (max-width: 700px) {
+    .panel-controls {
+        max-height: 85vh;
+        max-height: 85dvh;
+    }
+}
+
+/* HP mendatar (lebar tapi pendek): menu jadi kotak di kanan seperti di komputer,
+   bukan bilah selebar layar, dan bisa digulir */
+@media (min-width: 701px) and (max-height: 520px) {
+    .panel-controls:not(.collapsed) {
+        top: 8px;
+        left: auto;
+        right: 8px;
+        width: 260px;
+        max-height: calc(100vh - 16px);
+        max-height: calc(100dvh - 16px);
+        border-radius: 12px;
+        padding: 12px;
+    }
+    .panel-status,
+    .panel-list {
+        max-height: calc(100vh - 16px);
+        max-height: calc(100dvh - 16px);
+        overflow-y: auto;
+    }
+}

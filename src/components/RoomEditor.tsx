@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
-import { addRoom, deleteRoom, moveRoom, renameRoom } from '../services/attendanceService';
+import { addRoom, deleteRoom, moveRoom, renameRoom, resizeRoom } from '../services/attendanceService';
 import type { Room } from '../types';
+
+const PRESETS = [
+  { label: 'Lebar', w: 1024, h: 768 },
+  { label: 'Persegi', w: 896, h: 896 },
+  { label: 'Tegak', w: 768, h: 1024 },
+  { label: 'Tegak tinggi (HP)', w: 720, h: 1280 },
+  { label: 'Besar', w: 1536, h: 1024 },
+];
 
 interface Props {
   rooms: Room[];
@@ -52,6 +60,17 @@ export default function RoomEditor({ rooms, roomId, onChanged }: Props) {
       await deleteRoom(current.id);
     });
 
+  const resize = (w: number, h: number) =>
+    run(async () => {
+      if (!current) return;
+      if (w < current.width || h < current.height) {
+        if (!window.confirm('Ruangan diperkecil. Benda yang berada di luar batas baru akan digeser masuk. Lanjutkan?')) {
+          return;
+        }
+      }
+      await resizeRoom(current.id, w, h);
+    });
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <label style={{ fontSize: 13 }}>Nama ruangan aktif</label>
@@ -79,6 +98,29 @@ export default function RoomEditor({ rooms, roomId, onChanged }: Props) {
         >
           ▼ Turun
         </button>
+      </div>
+
+      <div style={{ fontSize: 13, marginTop: 4 }}>
+        Bentuk ruangan{current ? ` (${current.width}×${current.height})` : ''}
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {PRESETS.map((p) => {
+          const active = current?.width === p.w && current?.height === p.h;
+          return (
+            <button
+              key={p.label}
+              disabled={busy || !current}
+              onClick={() => resize(p.w, p.h)}
+              style={{
+                padding: '6px 8px',
+                fontWeight: active ? 700 : 400,
+                outline: active ? '2px solid #facc15' : 'none',
+              }}
+            >
+              {p.label}
+            </button>
+          );
+        })}
       </div>
 
       <button disabled={busy || !current || rooms.length <= 1} onClick={remove}>

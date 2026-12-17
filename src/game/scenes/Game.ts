@@ -31,8 +31,8 @@ const STATUS_COLOR: Record<Status, number> = {
     wfh: 0x9ca3af,
 };
 
-const WORLD_W = 1024;
-const WORLD_H = 768;
+const DEFAULT_W = 1024;
+const DEFAULT_H = 768;
 const MARGIN = 640; // lebar pola lantai di sekeliling ruangan
 const MAX_FACTOR = 4; // zoom maksimum = 4x ukuran pas-layar
 
@@ -75,6 +75,10 @@ export class Game extends Scene {
     private pinchLast: number | null = null;
     private userPos = new Map<string, { x: number; y: number }>();
     private bubbles = new Map<string, GameObjects.Container>();
+    private worldW = DEFAULT_W;
+    private worldH = DEFAULT_H;
+    private bgObjects: GameObjects.GameObject[] = [];
+    private lastRoomId: number | null = null;
 
     constructor() {
         super("Game");
@@ -88,7 +92,7 @@ export class Game extends Scene {
         this.wfhBox = undefined;
         this.userPos = new Map();
         this.bubbles = new Map();
-        this.drawRoom();
+        this.createLabels();
 
         this.factor = 1;
         this.panLast = null;
@@ -96,9 +100,11 @@ export class Game extends Scene {
 
         const cam = this.cameras.main;
         cam.setBackgroundColor('#000000');
-        cam.setBounds(-MARGIN, -MARGIN, WORLD_W + MARGIN * 2, WORLD_H + MARGIN * 2);
         if (this.input.manager.pointersTotal < 3) this.input.addPointer(1); // dukung dua jari
-        this.applyZoom();
+
+        const r = getRoom();
+        this.applyWorldSize(r?.width ?? DEFAULT_W, r?.height ?? DEFAULT_H);
+        this.lastRoomId = r?.id ?? null;
 
         this.scale.on('resize', this.onResize);
         this.input.on('pointerdown', this.onPointerDownGlobal);
@@ -112,11 +118,30 @@ export class Game extends Scene {
 
         EventBus.on("presence:refresh", this.refresh);
         EventBus.on("emote:received", this.onEmote);
+
+        // Putar layar HP: browser sering terlambat melaporkan ukuran baru,
+        // jadi pantau wadah canvas dan hitung ulang beberapa kali setelah rotasi
+        const refreshScale = () => this.scale.refresh();
+        const timers: number[] = [];
+        const delayedRefresh = () => {
+            [0, 150, 400, 900].forEach((ms) => timers.push(window.setTimeout(refreshScale, ms)));
+        };
+        const parentEl = this.scale.parent as HTMLElement | null;
+        const observer =
+            parentEl && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(refreshScale) : undefined;
+        if (parentEl) observer?.observe(parentEl);
+        window.addEventListener('orientationchange', delayedRefresh);
+        window.visualViewport?.addEventListener('resize', refreshScale);
+
         const cleanup = () => {
             this.alive = false;
             EventBus.off("presence:refresh", this.refresh);
             EventBus.off("emote:received", this.onEmote);
             this.scale.off('resize', this.onResize);
+            observer?.disconnect();
+            timers.forEach((t) => window.clearTimeout(t));
+            window.removeEventListener('orientationchange', delayedRefresh);
+            window.visualViewport?.removeEventListener('resize', refreshScale);
             EventBus.off('view:zoom', this.onZoomEvent);
             EventBus.off('view:reset', this.onResetEvent);
         };
@@ -140,6 +165,13 @@ export class Game extends Scene {
         fetchDecor(room.id),
       ]);
       if (!this.alive || id !== this.reqId || this.dragging) return;
+      if (room.width !== this.worldW || room.height !== this.worldH) {
+        this.applyWorldSize(room.width, room.height);
+      } else if (room.id !== this.lastRoomId) {
+        this.factor = 1;
+        this.applyZoom();
+      }
+      this.lastRoomId = room.id;
       this.titleText?.setText(room.name);
       this.hintText?.setText(isEditMode() ? 'MODE EDIT: seret meja untuk memindahkan' : '');
       this.redraw(seats, list);
@@ -154,7 +186,7 @@ export class Game extends Scene {
   };
 
     private fitZoom() {
-        return Math.min(this.scale.width / WORLD_W, this.scale.height / WORLD_H);
+        return Math.min(this.scale.width / this.worldW, this.scale.height / this.worldH);
     }
 
     // Koordinat layar (piksel canvas) -> koordinat dunia
@@ -177,7 +209,7 @@ export class Game extends Scene {
 
         if (fx === undefined || fy === undefined) {
             cam.setZoom(next);
-            cam.centerOn(WORLD_W / 2, WORLD_H / 2);
+            cam.centerOn(this.worldW / 2, this.worldH / 2);
             return;
         }
         const halfW = this.scale.width / 2;
@@ -219,36 +251,53 @@ export class Game extends Scene {
         this.panLast = { x: pointer.x, y: pointer.y };
     };
 
-    private drawRoom() {
-    const BIG = 4000; // lapisan latar yang sangat luas
-
-    // Warna dasar lantai membentang sangat jauh ke segala arah
-    this.add
-      .rectangle(WORLD_W / 2, WORLD_H / 2, BIG * 2, BIG * 2, 0x2f3349)
-      .setDepth(DEPTH_FLOOR);
-
-    // Pola kotak-kotak halus di sekeliling ruangan (hanya kotak gelapnya yang digambar)
-    const pattern = this.add.graphics().setDepth(DEPTH_FLOOR + 1);
-    pattern.fillStyle(0x2b2f44, 1);
-    for (let y = -MARGIN; y < WORLD_H + MARGIN; y += 32) {
-      for (let x = -MARGIN; x < WORLD_W + MARGIN; x += 32) {
-        if (Math.abs(((x + y) / 32) % 2) === 1) pattern.fillRect(x, y, 32, 32);
-      }
-    }
-
-    // Dinding: pita lebar di atas ruangan yang meluas ke atas tanpa batas, dengan list di bawahnya
-    this.add
-      .rectangle(WORLD_W / 2, 80 - BIG / 2, BIG * 2, BIG, 0x1f2233)
-      .setDepth(DEPTH_FLOOR + 50);
-    this.add.rectangle(WORLD_W / 2, 82, BIG * 2, 4, 0x3b4262).setDepth(DEPTH_FLOOR + 51);
-
+  // Dibuat sekali di create(): judul dan petunjuk
+  private createLabels() {
     this.titleText = this.add
       .text(24, 28, '', { fontFamily: 'monospace', fontSize: '24px', color: '#ffffff' })
       .setDepth(DEPTH_UI);
     this.hintText = this.add
-      .text(WORLD_W - 24, 32, '', { fontFamily: 'monospace', fontSize: '16px', color: '#facc15' })
+      .text(this.worldW - 24, 32, '', { fontFamily: 'monospace', fontSize: '16px', color: '#facc15' })
       .setOrigin(1, 0)
       .setDepth(DEPTH_UI);
+  }
+
+  // Latar lantai dan dinding; digambar ulang setiap ukuran dunia berubah
+  private drawBackground() {
+    this.bgObjects.forEach((o) => o.destroy());
+    this.bgObjects = [];
+    const BIG = 4000;
+    const w = this.worldW;
+    const h = this.worldH;
+
+    this.bgObjects.push(
+      this.add.rectangle(w / 2, h / 2, BIG * 2, BIG * 2, 0x2f3349).setDepth(DEPTH_FLOOR)
+    );
+
+    const pattern = this.add.graphics().setDepth(DEPTH_FLOOR + 1);
+    pattern.fillStyle(0x2b2f44, 1);
+    for (let y = -MARGIN; y < h + MARGIN; y += 32) {
+      for (let x = -MARGIN; x < w + MARGIN; x += 32) {
+        if (Math.abs(((x + y) / 32) % 2) === 1) pattern.fillRect(x, y, 32, 32);
+      }
+    }
+    this.bgObjects.push(pattern);
+
+    this.bgObjects.push(
+      this.add.rectangle(w / 2, 80 - BIG / 2, BIG * 2, BIG, 0x1f2233).setDepth(DEPTH_FLOOR + 50),
+      this.add.rectangle(w / 2, 82, BIG * 2, 4, 0x3b4262).setDepth(DEPTH_FLOOR + 51)
+    );
+  }
+
+  // Terapkan ukuran ruangan: latar, batas kamera, zoom pas-layar
+  private applyWorldSize(w: number, h: number) {
+    this.worldW = w;
+    this.worldH = h;
+    this.drawBackground();
+    this.hintText?.setPosition(w - 24, 32);
+    this.cameras.main.setBounds(-MARGIN, -MARGIN, w + MARGIN * 2, h + MARGIN * 2);
+    this.factor = 1;
+    this.applyZoom();
   }
 
     private redraw(seats: SeatRow[], presence: PresenceEntry[]) {
@@ -306,8 +355,8 @@ export class Game extends Scene {
     this.wfhBox = undefined;
     if (list.length === 0) return;
 
-    const width = WORLD_W;
-    const height = WORLD_H;
+    const width = this.worldW;
+    const height = this.worldH;
     const box = this.add.container(0, height - 64).setDepth(DEPTH_UI - 100);
     box.add(this.add.rectangle(width / 2, 32, width, 64, 0x1f2233));
     box.add(this.add.rectangle(width / 2, 2, width, 4, 0x3b4262));
@@ -317,7 +366,7 @@ export class Game extends Scene {
         .setOrigin(0, 0.5)
     );
 
-    const MAX = 8;
+    const MAX = Math.max(1, Math.floor((this.worldW - 200) / 110));
     list.slice(0, MAX).forEach((p, i) => {
       const cx = 140 + i * 110;
       const avatar = createAvatarGraphics(
@@ -344,7 +393,7 @@ export class Game extends Scene {
         }
       });
       box.add([avatar, name, hit]);
-      this.userPos.set(p.userId, { x: cx, y: WORLD_H - 64 + 4 });
+      this.userPos.set(p.userId, { x: cx, y: this.worldH - 64 + 4 });
     });
 
     if (list.length > MAX) {
@@ -452,8 +501,8 @@ export class Game extends Scene {
         if (d && d.active) {
             const w = this.toWorld(pointer.x, pointer.y);
             const isSeat = d.kind === 'seat';
-            const x = snap(clamp(w.x + d.dx, isSeat ? 80 : 24, WORLD_W - (isSeat ? 80 : 24)));
-            const y = snap(clamp(w.y + d.dy, isSeat ? 144 : 40, isSeat ? WORLD_H - 120 : WORLD_H - 70));
+            const x = snap(clamp(w.x + d.dx, isSeat ? 80 : 24, this.worldW - (isSeat ? 80 : 24)));
+            const y = snap(clamp(w.y + d.dy, isSeat ? 144 : 40, isSeat ? this.worldH - 120 : this.worldH - 70));
             if (x !== d.box.x || y !== d.box.y) {
                 d.box.setPosition(x, y);
                 d.moved = true;

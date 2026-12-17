@@ -5,11 +5,11 @@ import type { AvatarLook, DecorRow, LogRow, PresenceEntry, Room, Status, SeatRow
 export async function fetchRooms() {
     const { data, error } = await supabase
         .from("rooms")
-        .select("id, name")
+        .select("id, name, width, height")
         .order("sort_order")
         .order("id");
     if (error) throw error;
-    return (data ?? []) as { id: number; name: string }[];
+    return (data ?? []) as Room[];
 }
 
 export async function fetchPresence(roomId: number): Promise<PresenceEntry[]> {
@@ -142,19 +142,24 @@ export async function fetchIsAdmin(): Promise<boolean> {
 }
 
 // Cari petak kosong pertama untuk kursi baru (kisi 176 piksel)
-function findFreeSpot(seats: { x: number; y: number }[]) {
-    for (let y = 224; y <= 576; y += 176) {
-        for (let x = 160; x <= 864; x += 176) {
-            const clash = seats.some(
-                (s) => Math.abs(s.x - x) < 170 && Math.abs(s.y - y) < 160,
-            );
-            if (!clash) return { x, y };
-        }
+function findFreeSpot(seats: { x: number; y: number }[], w: number, h: number) {
+  for (let y = 224; y <= h - 192; y += 176) {
+    for (let x = 160; x <= w - 160; x += 176) {
+      const clash = seats.some((s) => Math.abs(s.x - x) < 170 && Math.abs(s.y - y) < 160);
+      if (!clash) return { x, y };
     }
-    return { x: 512, y: 400 };
+  }
+  return { x: Math.round(w / 2 / 8) * 8, y: 400 };
 }
 
 export async function addSeat(roomId: number): Promise<SeatRow> {
+    const { data: room, error: e0 } = await supabase
+        .from("rooms")
+        .select("width, height")
+        .eq("id", roomId)
+        .single();
+    if (e0) throw e0;
+
     const { data: existing, error: e1 } = await supabase
         .from("seats")
         .select("id, label, x, y")
@@ -165,7 +170,7 @@ export async function addSeat(roomId: number): Promise<SeatRow> {
     const used = new Set(seats.map((s) => s.label));
     let n = 1;
     while (used.has(`K${n}`)) n++;
-    const spot = findFreeSpot(seats);
+    const spot = findFreeSpot(seats, room.width, room.height);
 
     const { data, error } = await supabase
         .from("seats")
@@ -229,7 +234,7 @@ export async function addRoom(): Promise<Room> {
   const { data, error } = await supabase
     .from('rooms')
     .insert({ name: `Ruangan ${n}`, sort_order: nextOrder })
-    .select('id, name')
+    .select('id, name, width, height')
     .single();
   if (error) throw error;
   return data as Room;
@@ -433,6 +438,13 @@ export async function fetchDecor(roomId: number): Promise<DecorRow[]> {
 const WALL_KINDS = ['window', 'whiteboard', 'door'];
 
 export async function addDecor(roomId: number, kind: string): Promise<DecorRow> {
+  const { data: room, error: e0 } = await supabase
+    .from('rooms')
+    .select('width, height')
+    .eq('id', roomId)
+    .single();
+  if (e0) throw e0;
+
   const { count, error: e1 } = await supabase
     .from('decor')
     .select('id', { count: 'exact', head: true })
@@ -442,8 +454,8 @@ export async function addDecor(roomId: number, kind: string): Promise<DecorRow> 
   if (n >= 80) throw new Error('Batas dekorasi per ruangan: 80');
 
   const wall = WALL_KINDS.includes(kind);
-  const x = 192 + (n % 6) * 128;
-  const y = wall ? 80 : 400;
+  const x = Math.min(192 + (n % 6) * 128, room.width - 40);
+  const y = wall ? 80 : Math.round(room.height / 2 / 8) * 8;
 
   const { data, error } = await supabase
     .from('decor')
@@ -470,4 +482,13 @@ export async function deleteDecor(id: number) {
   const { data, error } = await supabase.from('decor').delete().eq('id', id).select('id');
   if (error) throw error;
   if (!data || data.length === 0) throw new Error('Tidak diizinkan atau benda tidak ditemukan');
+}
+
+export async function resizeRoom(roomId: number, width: number, height: number) {
+  const { error } = await supabase.rpc('resize_room', {
+    p_room_id: roomId,
+    p_width: width,
+    p_height: height,
+  });
+  if (error) throw error;
 }

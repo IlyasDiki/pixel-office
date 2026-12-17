@@ -17,6 +17,8 @@ export interface PresenceEntry {
 export interface Room {
     id: number;
     name: string;
+    width: number;
+    height: number;
 }
 
 export interface SeatRow {
