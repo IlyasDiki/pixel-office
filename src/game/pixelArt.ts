@@ -256,6 +256,25 @@ export const DECOR: Record<string, DecorDef> = {
       px(8, 11, 2, 2, 0xfacc15);
     },
   },
+  wall_h: {
+    label: 'Tembok —', w: 32, h: 16,
+    draw: (px) => {
+      px(0, 0, 32, 4, 0x4b537a); // bagian atas tembok
+      px(0, 0, 32, 1, 0x646e9c); // highlight atas
+      px(0, 4, 32, 10, 0x1f2233); // badan tembok (senada dinding utama)
+      px(0, 14, 32, 2, 0x3b4262); // list bawah
+    },
+  },
+  wall_v: {
+    label: 'Tembok |', w: 8, h: 32,
+    draw: (px) => {
+      px(0, 0, 8, 32, 0x3b4262); // bingkai tepi
+      px(1, 0, 6, 4, 0x4b537a); // bagian atas
+      px(1, 0, 6, 1, 0x646e9c); // highlight atas
+      px(1, 4, 6, 26, 0x1f2233); // badan tembok
+      px(1, 30, 6, 2, 0x3b4262); // list bawah
+    },
+  },
 };
 
 export const DECOR_KINDS = Object.keys(DECOR);
