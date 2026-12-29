@@ -104,6 +104,24 @@ export async function setStatus(status: Status) {
     if (error) throw error;
 }
 
+export async function moveSeat(seatId: number | "wfh", nextStatus?: Status) {
+    const uid = await currentUserId();
+    if (!uid) throw new Error("Belum login");
+    const patch =
+        seatId === "wfh"
+            ? { seat_id: null, status: "wfh" as Status }
+            : { seat_id: seatId, ...(nextStatus ? { status: nextStatus } : {}) };
+    const { data, error } = await supabase
+        .from("attendance")
+        .update(patch)
+        .eq("user_id", uid)
+        .is("checked_out_at", null)
+        .select("id");
+    if (error) throw error;
+    if (!data || data.length === 0)
+        throw new Error("Sesi aktif tidak ditemukan");
+}
+
 export async function fetchSeats(roomId: number): Promise<SeatRow[]> {
     const { data, error } = await supabase
         .from("seats")

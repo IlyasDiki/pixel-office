@@ -3,7 +3,7 @@ import { EventBus } from '../game/EventBus';
 import { supabase } from '../lib/supabase';
 import { isCompactScreen } from '../lib/screen';
 import {
-  checkIn, checkInWfh, checkOut, fetchFreeSeats, fetchMyAttendance, setStatus,
+  checkIn, checkInWfh, checkOut, fetchFreeSeats, fetchMyAttendance, moveSeat, setStatus,
 } from '../services/attendanceService';
 import type { Room, Status } from '../types';
 
@@ -33,7 +33,7 @@ export default function OfficeControls({
 }: Props) {
   // Di HP menu mulai tertutup supaya ruangan terlihat penuh
   const [open, setOpen] = useState(() => !isCompactScreen());
-  const [me, setMe] = useState<{ status: Status } | null>(null);
+  const [me, setMe] = useState<{ status: Status; seat_id: number | null } | null>(null);
   const [freeSeats, setFreeSeats] = useState<{ id: number; label: string }[]>([]);
   const [seatId, setSeatId] = useState<number | 'wfh' | ''>('');
   const [msg, setMsg] = useState('');
@@ -43,13 +43,18 @@ export default function OfficeControls({
     try {
       const mine = await fetchMyAttendance();
       setMe(mine);
-      if (!mine && roomId !== null) {
+      if (roomId !== null) {
         const seats = await fetchFreeSeats(roomId);
         setFreeSeats(seats);
-        setSeatId((prev) =>
-          prev === 'wfh' || seats.some((s) => s.id === prev) ? prev : seats[0]?.id ?? 'wfh'
-        );
-      } else if (!mine) {
+        setSeatId((prev) => {
+          if (mine) {
+            const validWfh = mine.status !== 'wfh' && prev === 'wfh';
+            if (validWfh || seats.some((s) => s.id === prev)) return prev;
+            return seats[0]?.id ?? (mine.status !== 'wfh' ? 'wfh' : '');
+          }
+          return prev === 'wfh' || seats.some((s) => s.id === prev) ? prev : seats[0]?.id ?? 'wfh';
+        });
+      } else {
         setFreeSeats([]);
         setSeatId('');
       }
@@ -129,6 +134,33 @@ export default function OfficeControls({
               </select>
             </>
           )}
+          <label style={{ fontSize: 13 }}>Pindah kursi</label>
+          <select
+            value={seatId}
+            disabled={busy || (freeSeats.length === 0 && me.status === 'wfh')}
+            onChange={(e) => setSeatId(e.target.value === 'wfh' ? 'wfh' : Number(e.target.value))}
+          >
+            {freeSeats.length === 0 && me.status === 'wfh' && (
+              <option value="">Semua kursi penuh</option>
+            )}
+            {freeSeats.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+            {me.status !== 'wfh' && <option value="wfh">WFH (tanpa kursi)</option>}
+          </select>
+          <button
+            disabled={busy || seatId === ''}
+            onClick={() =>
+              run(
+                () =>
+                  moveSeat(
+                    seatId as number | 'wfh',
+                    me.status === 'wfh' && seatId !== 'wfh' ? 'at_desk' : undefined
+                  ),
+                true
+              )
+            }
+          >
+            Pindah kursi
+          </button>
           <button disabled={busy} onClick={() => run(checkOut, true)}>
             {me.status === 'wfh' ? 'Selesai WFH' : 'Pulang'}
           </button>

@@ -269,23 +269,39 @@ export class Game extends Scene {
     const BIG = 4000;
     const w = this.worldW;
     const h = this.worldH;
+    const wallT = 16;
 
+    // Latar gelap di luar ruangan agar batas ruangan terlihat jelas
     this.bgObjects.push(
-      this.add.rectangle(w / 2, h / 2, BIG * 2, BIG * 2, 0x2f3349).setDepth(DEPTH_FLOOR)
+      this.add.rectangle(w / 2, h / 2, BIG * 2, BIG * 2, 0x12141f).setDepth(DEPTH_FLOOR)
     );
 
-    const pattern = this.add.graphics().setDepth(DEPTH_FLOOR + 1);
+    // Lantai hanya di dalam area ruangan (0..w, 80..h)
+    this.bgObjects.push(
+      this.add.rectangle(w / 2, (80 + h) / 2, w, h - 80, 0x2f3349).setDepth(DEPTH_FLOOR + 1)
+    );
+
+    const pattern = this.add.graphics().setDepth(DEPTH_FLOOR + 2);
     pattern.fillStyle(0x2b2f44, 1);
-    for (let y = -MARGIN; y < h + MARGIN; y += 32) {
-      for (let x = -MARGIN; x < w + MARGIN; x += 32) {
-        if (Math.abs(((x + y) / 32) % 2) === 1) pattern.fillRect(x, y, 32, 32);
+    for (let y = 80; y < h; y += 32) {
+      for (let x = 0; x < w; x += 32) {
+        if (Math.abs(((x + y) / 32) % 2) === 1) {
+          pattern.fillRect(x, y, Math.min(32, w - x), Math.min(32, h - y));
+        }
       }
     }
     this.bgObjects.push(pattern);
 
+    // Dinding atas, kiri, kanan, dan pembatas bawah ruangan
     this.bgObjects.push(
-      this.add.rectangle(w / 2, 80 - BIG / 2, BIG * 2, BIG, 0x1f2233).setDepth(DEPTH_FLOOR + 50),
-      this.add.rectangle(w / 2, 82, BIG * 2, 4, 0x3b4262).setDepth(DEPTH_FLOOR + 51)
+      this.add.rectangle(w / 2, 40, w + wallT * 2, 80, 0x1f2233).setDepth(DEPTH_FLOOR + 50),
+      this.add.rectangle(w / 2, 82, w, 4, 0x3b4262).setDepth(DEPTH_FLOOR + 51),
+      this.add.rectangle(-wallT / 2, h / 2, wallT, h + wallT, 0x1f2233).setDepth(DEPTH_FLOOR + 50),
+      this.add.rectangle(-2, h / 2, 4, h, 0x3b4262).setDepth(DEPTH_FLOOR + 51),
+      this.add.rectangle(w + wallT / 2, h / 2, wallT, h + wallT, 0x1f2233).setDepth(DEPTH_FLOOR + 50),
+      this.add.rectangle(w + 2, h / 2, 4, h, 0x3b4262).setDepth(DEPTH_FLOOR + 51),
+      this.add.rectangle(w / 2, h + wallT / 2, w + wallT * 2, wallT, 0x1f2233).setDepth(DEPTH_FLOOR + 50),
+      this.add.rectangle(w / 2, h + 2, w + 8, 4, 0x3b4262).setDepth(DEPTH_FLOOR + 51)
     );
   }
 
@@ -496,13 +512,25 @@ export class Game extends Scene {
         }
         this.pinchLast = null;
 
-        // 2) Menyeret meja (mode edit)
+        // 2) Menyeret meja atau dekorasi (mode edit)
         const d = this.dragging;
         if (d && d.active) {
             const w = this.toWorld(pointer.x, pointer.y);
-            const isSeat = d.kind === 'seat';
-            const x = snap(clamp(w.x + d.dx, isSeat ? 80 : 24, this.worldW - (isSeat ? 80 : 24)));
-            const y = snap(clamp(w.y + d.dy, isSeat ? 144 : 40, isSeat ? this.worldH - 120 : this.worldH - 70));
+            let minX = 80;
+            let maxX = this.worldW - 80;
+            let minY = 144;
+            let maxY = this.worldH - 120;
+            if (d.kind === 'decor') {
+                const def = d.decor ? DECOR[d.decor.kind] : undefined;
+                const halfW = Math.ceil(def ? (def.w * PIXEL) / 2 : 24);
+                const itemH = def ? def.h * PIXEL : 48;
+                minX = halfW;
+                maxX = this.worldW - halfW;
+                minY = def?.wall ? Math.max(64, itemH) : Math.max(88, itemH);
+                maxY = this.worldH - 70;
+            }
+            const x = snap(clamp(w.x + d.dx, minX, maxX));
+            const y = snap(clamp(w.y + d.dy, minY, maxY));
             if (x !== d.box.x || y !== d.box.y) {
                 d.box.setPosition(x, y);
                 d.moved = true;
