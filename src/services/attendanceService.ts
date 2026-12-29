@@ -1,6 +1,6 @@
 import { supabase } from "../lib/supabase";
 import { hexToInt } from "../game/pixelArt";
-import type { AvatarLook, DecorRow, LogRow, PresenceEntry, Room, Status, SeatRow } from "../types";
+import type { AvatarLook, DecorRow, LogRow, PlanKind, PlanRow, PresenceEntry, Room, Status, SeatRow } from "../types";
 
 export async function fetchRooms() {
     const { data, error } = await supabase
@@ -508,5 +508,40 @@ export async function resizeRoom(roomId: number, width: number, height: number) 
     p_width: width,
     p_height: height,
   });
+  if (error) throw error;
+}
+
+export async function fetchPlans(fromYmd: string, toYmd: string): Promise<PlanRow[]> {
+  const { data, error } = await supabase
+    .from('attendance_plan')
+    .select('user_id, plan_date, kind, profiles(full_name)')
+    .gte('plan_date', fromYmd)
+    .lte('plan_date', toYmd)
+    .order('plan_date');
+  if (error) throw error;
+  return (data ?? []).map((r: any) => ({
+    userId: r.user_id,
+    name: r.profiles?.full_name ?? 'Tanpa nama',
+    date: r.plan_date,
+    kind: r.kind as PlanKind,
+  }));
+}
+
+// kind = null berarti menghapus rencana hari itu
+export async function setMyPlan(dateYmd: string, kind: PlanKind | null) {
+  const uid = await currentUserId();
+  if (!uid) throw new Error('Belum login');
+  if (kind === null) {
+    const { error } = await supabase
+      .from('attendance_plan')
+      .delete()
+      .eq('user_id', uid)
+      .eq('plan_date', dateYmd);
+    if (error) throw error;
+    return;
+  }
+  const { error } = await supabase
+    .from('attendance_plan')
+    .upsert({ user_id: uid, plan_date: dateYmd, kind }, { onConflict: 'user_id,plan_date' });
   if (error) throw error;
 }

@@ -22,13 +22,14 @@ interface Props {
   onChangePassword: () => void;
   onEditAvatar: () => void;
   onOpenHistory: () => void;
+  onOpenPlan: () => void;
   isAdmin: boolean;
   editing: boolean;
   onToggleEdit: () => void;
 }
 
 export default function OfficeControls({
-  email, rooms, roomId, onRoomChange, onChangePassword, onEditAvatar, onOpenHistory,
+  email, rooms, roomId, onRoomChange, onChangePassword, onEditAvatar, onOpenHistory, onOpenPlan,
   isAdmin, editing, onToggleEdit,
 }: Props) {
   // Di HP menu mulai tertutup supaya ruangan terlihat penuh
@@ -187,6 +188,7 @@ export default function OfficeControls({
         </>
       )}
 
+      <button disabled={busy} onClick={onOpenPlan}>Rencana kehadiran</button>
       <button disabled={busy} onClick={onOpenHistory}>Riwayat kehadiran</button>
       <button disabled={busy} onClick={onEditAvatar}>Ubah avatar</button>
       {isAdmin && (

@@ -19,11 +19,18 @@ export function useRealtimePresence(enabled: boolean) {
       roomsTimer = setTimeout(() => EventBus.emit('rooms:changed'), 150);
     };
 
+    let plansTimer: ReturnType<typeof setTimeout> | undefined;
+    const schedulePlans = () => {
+      clearTimeout(plansTimer);
+      plansTimer = setTimeout(() => EventBus.emit('plans:changed'), 150);
+    };
+
     const channel = supabase
       .channel('attendance-changes')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance' }, schedule)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'seats' }, schedule)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'decor' }, schedule)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance_plan' }, schedulePlans)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, schedule)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms' }, scheduleRooms)
       .subscribe((status) => {
@@ -37,6 +44,7 @@ export function useRealtimePresence(enabled: boolean) {
     return () => {
       clearTimeout(timer);
       clearTimeout(roomsTimer);
+      clearTimeout(plansTimer);
       supabase.removeChannel(channel);
     };
   }, [enabled]);

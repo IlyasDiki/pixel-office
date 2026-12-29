@@ -53,3 +53,12 @@ export interface DecorRow {
     y: number;
     flip: boolean;
 }
+
+export type PlanKind = 'office' | 'wfh' | 'off';
+
+export interface PlanRow {
+    userId: string;
+    name: string;
+    date: string; // 'YYYY-MM-DD'
+    kind: PlanKind;
+}

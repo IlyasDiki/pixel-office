@@ -10,6 +10,7 @@ import OfficeControls from './components/OfficeControls';
 import EditorPanel from './components/EditorPanel';
 import AvatarEditor from './components/AvatarEditor';
 import HistoryPanel from './components/HistoryPanel';
+import PlanPanel from './components/PlanPanel';
 import ZoomControls from './components/ZoomControls';
 import Toast from './components/Toast';
 import EmoteBar from './components/EmoteBar';
@@ -29,6 +30,7 @@ function App() {
     const [editing, setEditing] = useState(false);
     const [avatarOpen, setAvatarOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
+    const [planOpen, setPlanOpen] = useState(false);
     const { session, loading, recovery, clearRecovery } = useAuth();
     const roomIdRef = useRef<number | null>(null);
 
@@ -87,6 +89,7 @@ function App() {
         setIsAdmin(false);
         setAvatarOpen(false);
         setHistoryOpen(false);
+        setPlanOpen(false);
         if (!userId) return;
         let cancelled = false;
         fetchIsAdmin().then((value) => {
@@ -166,6 +169,7 @@ function App() {
                 onToggleEdit={toggleEdit}
                 onEditAvatar={() => setAvatarOpen(true)}
                 onOpenHistory={() => setHistoryOpen(true)}
+                onOpenPlan={() => setPlanOpen(true)}
             />
             <StatusPanel entry={selected} onClose={() => setSelected(null)} />
             <PresenceList />
@@ -174,6 +178,7 @@ function App() {
             )}
             {avatarOpen && <AvatarEditor onClose={() => setAvatarOpen(false)} />}
             {historyOpen && <HistoryPanel isAdmin={isAdmin} onClose={() => setHistoryOpen(false)} />}
+            {planOpen && <PlanPanel userId={session.user.id} onClose={() => setPlanOpen(false)} />}
         </div>
     );
 }
